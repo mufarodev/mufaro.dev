@@ -5,8 +5,6 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		%sveltekit.head%
 		<script>
-			// Hold the entrance animations until the two text fonts are in, so the fallback font
-			// never shows mid-entrance and then swaps. Capped so a slow font can't hide the page.
 			(function () {
 				var root = document.documentElement;
 				root.classList.add('fonts-pending');

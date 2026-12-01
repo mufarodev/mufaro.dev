@@ -6,7 +6,6 @@ import { extractDominantColor } from '$lib/utils';
 const PRESENCE = Symbol('discord-presence');
 const DEFAULT_COLOR = { r: 136, g: 153, b: 170 };
 
-// The layout owns the connection and effects; widgets can mount and unmount freely.
 export function initLanyard() {
 	const lanyard = useLanyard({
 		connectionType: 'ws',
@@ -40,8 +39,10 @@ export function initLanyard() {
 	});
 
 	$effect(() => {
-		color = DEFAULT_COLOR;
-		if (!artwork) return;
+		if (!artwork) {
+			color = DEFAULT_COLOR;
+			return;
+		}
 		const controller = new AbortController();
 		fetch(artwork, { signal: controller.signal })
 			.then((response) => {
@@ -53,7 +54,7 @@ export function initLanyard() {
 				if (!controller.signal.aborted) color = extracted;
 			})
 			.catch(() => {
-				/* The neutral accent also covers unavailable or cross-origin artwork. */
+				if (!controller.signal.aborted) color = DEFAULT_COLOR;
 			});
 		return () => controller.abort();
 	});

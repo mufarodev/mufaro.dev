@@ -1,81 +1,119 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 
-	// transitions.dev spinning counter: each digit is a clipped reel of 0-9 cells.
-	// The strip holds 0-9 twice, so a reel can always roll forward up to a full turn.
 	let { value }: { value: string } = $props();
 
 	const uid = $props.id();
-	const digit = (c: string) => (/\d/.test(c) ? +c : 0);
+	const CELLS = Array.from({ length: 30 }, (_, n) => n % 10);
+	const isDigit = (c: string) => c >= '0' && c <= '9';
+	const toDigit = (c: string) => (isDigit(c) ? +c : 0);
+
+	type BlurLevel = '' | 'low' | 'high';
 
 	let chars = $derived([...value]);
-	// Cell offset per column, server-rendered one full turn in: the intro spin is a CSS
-	// animation from the digit's first-loop cell, so it starts on first paint, not on hydrate.
-	let pos = $state(untrack(() => [...value].map((c) => digit(c) + 10)));
-	let kind = $state<'intro' | 'snap' | 'roll'>('intro');
+	let lastDigit = $derived(chars.findLastIndex(isDigit));
+	let pos = $state(untrack(() => [...value].map((c) => toDigit(c) + 10)));
+	let snapping = $state<boolean[]>([]);
+	let blur = $state<BlurLevel[]>([]);
+	let intro = $state(true);
 	let first = true;
 
-	async function roll(next: number[]) {
-		// Fold every reel back into its first loop without a transition: the strip repeats, so
-		// this is invisible, and it leaves a full loop of headroom to roll forward into.
-		kind = 'snap';
-		pos = pos.map((p) => p % 10);
-		await tick();
-		document.body.offsetWidth;
-		// Leaving 'snap' (no animation) and coming back restarts the blur keyframes.
-		kind = 'roll';
-		pos = next;
-	}
-
 	$effect(() => {
-		const target = chars.map(digit);
+		const nextChars = chars;
 		untrack(() => {
-			// The first run is hydration: the server already placed every reel.
-			if (first) return void (first = false);
-			// Roll forward to the next occurrence of each new digit; unchanged digits stay put.
-			roll(
-				target.map((d, i) => {
-					const from = (pos[i] ?? 0) % 10;
-					return d >= from ? d : d + 10;
-				})
-			);
+			if (first) {
+				first = false;
+				return;
+			}
+			intro = false;
+			const nextSnap = nextChars.map(() => false);
+			const nextBlur: BlurLevel[] = nextChars.map(() => '');
+			const nextPos = nextChars.map((c, i) => {
+				const target = toDigit(c);
+				const cur = pos[i];
+				if (cur === undefined) return target + 10;
+				const from = ((cur % 10) + 10) % 10;
+				let diff = target - from;
+				if (diff > 5) diff -= 10;
+				if (diff < -4) diff += 10;
+				if (diff !== 0) {
+					nextBlur[i] = Math.abs(diff) >= 3 ? 'high' : 'low';
+				}
+				const next = cur + diff;
+				if (next < 0 || next > 29) {
+					nextSnap[i] = true;
+					return target + 10;
+				}
+				return next;
+			});
+			snapping = nextSnap;
+			pos = nextPos;
+			const needsRestart = nextBlur.some((b, i) => b !== '' && blur[i] !== '');
+			if (needsRestart) {
+				blur = nextChars.map(() => '');
+				requestAnimationFrame(() => {
+					blur = nextBlur;
+				});
+			} else {
+				blur = nextBlur;
+			}
 		});
 	});
+
+	function recenter(i: number) {
+		const cur = pos[i];
+		if (cur === undefined || (cur >= 10 && cur <= 19)) return;
+		snapping[i] = true;
+		pos[i] = (((cur % 10) + 10) % 10) + 10;
+	}
 </script>
 
-<span class="reel" data-kind={kind}>
+<span class="reel" class:is-intro={intro}>
 	<span class="sr-only">{value}</span>
-	<!-- Vertical-only blur: CSS blur() would smear sideways too. -->
 	<svg class="defs" aria-hidden="true">
-		<filter id="{uid}-3"><feGaussianBlur stdDeviation="0 3" /></filter>
-		<filter id="{uid}-2"><feGaussianBlur stdDeviation="0 1.6" /></filter>
-		<filter id="{uid}-1"><feGaussianBlur stdDeviation="0 0.6" /></filter>
+		<filter id="{uid}-3" x="0%" width="100%" y="-20%" height="140%">
+			<feGaussianBlur stdDeviation="0 3" />
+		</filter>
+		<filter id="{uid}-2" x="0%" width="100%" y="-20%" height="140%">
+			<feGaussianBlur stdDeviation="0 1.4" />
+		</filter>
+		<filter id="{uid}-1" x="0%" width="100%" y="-20%" height="140%">
+			<feGaussianBlur stdDeviation="0 0.55" />
+		</filter>
 	</svg>
 	{#each chars as c, i (i)}
-		{#if /\d/.test(c)}
+		{#if isDigit(c)}
 			<span class="col" aria-hidden="true">
 				<span
 					class="strip"
-					style:translate="0 calc({pos[i] ?? 0} * -1 * var(--cell))"
+					class:is-snap={snapping[i]}
+					data-blur={blur[i] || undefined}
+					style:translate="0 calc({pos[i] ?? toDigit(c) + 10} * -1 * var(--cell))"
 					style:--i={i}
-					style:--from={digit(c)}
+					style:--from={toDigit(c)}
 					style:--b3="url(#{uid}-3)"
 					style:--b2="url(#{uid}-2)"
 					style:--b1="url(#{uid}-1)"
+					ontransitionend={() => recenter(i)}
+					onanimationend={() => {
+						if (intro && i === lastDigit) intro = false;
+						if (blur[i]) blur[i] = '';
+					}}
 				>
-					{#each { length: 20 } as _, n (n)}<span>{n % 10}</span>{/each}
+					{#each CELLS as digit, n (n)}<span>{digit}</span>{/each}
 				</span>
 			</span>
 		{:else}
-			<span aria-hidden="true">{c}</span>
+			<span class="sep" aria-hidden="true">{c}</span>
 		{/if}
 	{/each}
 </span>
 
 <style>
 	.reel {
-		--cell: 1.2em;
+		--cell: 1.25em;
 		display: inline-flex;
+		align-items: center;
 		height: var(--cell);
 		line-height: var(--cell);
 		font-variant-numeric: tabular-nums;
@@ -96,42 +134,52 @@
 	.col {
 		height: var(--cell);
 		overflow: hidden;
-		/* Soft-fade the window edges instead of hard-cropping. */
-		mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent);
+		mask-image: linear-gradient(transparent, #000 10%, #000 90%, transparent);
+	}
+	.sep {
+		display: inline-flex;
+		align-items: center;
+		height: var(--cell);
 	}
 	.strip {
 		display: flex;
 		flex-direction: column;
-		/* No will-change: a permanent layer at a fractional offset (1.2em = 21.6px cells)
-		   rasterizes soft, and the digits blur the moment the spin ends. Animations promote
-		   the strip on their own while they run. */
+		transition: translate 480ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 35ms);
+	}
+	.strip.is-snap {
+		transition: none;
 	}
 	.strip > span {
 		height: var(--cell);
 		text-align: center;
 	}
-	/* Intro: one full turn from the digit's first-loop cell to the same digit one loop on,
-	   timed with the title's entrance. */
-	.reel[data-kind='intro'] .strip {
+	.reel.is-intro .strip {
+		transition: none;
 		animation:
-			spin-in 1400ms cubic-bezier(0.16, 1, 0.3, 1) calc(80ms + var(--i) * 90ms) backwards,
-			blur 1400ms calc(80ms + var(--i) * 90ms) backwards;
+			spin-in 1250ms cubic-bezier(0.16, 1, 0.3, 1) calc(80ms + var(--i) * 80ms) backwards,
+			blur-high 1250ms calc(80ms + var(--i) * 80ms) backwards;
 	}
 	@keyframes spin-in {
 		from {
 			translate: 0 calc(var(--from) * -1 * var(--cell));
 		}
 	}
-	.reel[data-kind='roll'] .strip {
-		transition: translate 700ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 60ms);
-		animation: blur 700ms calc(var(--i) * 60ms) backwards;
+	.strip[data-blur='high'] {
+		animation: blur-high 480ms calc(var(--i) * 35ms) backwards;
 	}
-	/* The streak decays in steps as the reel slows down. */
-	@keyframes blur {
+	.strip[data-blur='low'] {
+		animation: blur-low 420ms calc(var(--i) * 35ms) backwards;
+	}
+	@keyframes blur-high {
 		0% { filter: var(--b3); }
-		35% { filter: var(--b2); }
+		32% { filter: var(--b2); }
 		60% { filter: var(--b1); }
-		80%, 100% { filter: none; }
+		82%, 100% { filter: none; }
+	}
+	@keyframes blur-low {
+		0% { filter: var(--b2); }
+		42% { filter: var(--b1); }
+		75%, 100% { filter: none; }
 	}
 
 	@media (prefers-reduced-motion: reduce) {

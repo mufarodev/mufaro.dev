@@ -1,5 +1,4 @@
 <script lang="ts" module>
-	// Nothing OS-style dot-matrix glyphs on a 9x9 grid: '#' is a lit dot.
 	const CLOUD = ['....##...', '...####..', '.#######.', '#########', '.#######.'];
 	export const ICONS = {
 		sun: ['....#....', '.#.....#.', '...###...', '..#####..', '#.#####.#', '..#####..', '...###...', '.#.....#.', '....#....'],
@@ -33,7 +32,6 @@
 		display: block;
 		fill: currentColor;
 	}
-	/* Dots light up in a diagonal sweep when the icon mounts or changes. */
 	circle {
 		animation: light 400ms cubic-bezier(0.22, 1, 0.36, 1) var(--d) both;
 	}

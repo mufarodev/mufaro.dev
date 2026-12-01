@@ -16,8 +16,6 @@
 
 	const presence = getLanyard();
 	const labs = getLabs();
-	// Matches the single-column breakpoint below: on mobile the widgets move out of the hero
-	// frame into the main column so they don't bury the artwork.
 	const mobile = new MediaQuery('max-width: 899px', false);
 	let hasWidgets = $derived(Boolean(presence.avatar || labs.ready));
 
@@ -56,7 +54,6 @@
 		image: `/images/88x31/${file}.gif`,
 		name
 	});
-	// Friends link out; the rest are decorative buttons from the cyber.dabamos.de 88x31 archive.
 	const rows: Button[][] = [
 		[
 			{ href: 'https://melqtx.com/', image: '/images/88x31/melqtx.png', name: 'melqtx.com' },
@@ -80,8 +77,6 @@
 
 	const buttonCode =
 		'<a href="https://mufaro.dev"><img src="https://mufaro.dev/images/88x31.png" alt="mufaro.dev" width="88" height="31"></a>';
-	// transitions.dev icon swap + success check: the copy icon blurs out, a check draws in,
-	// and the tooltip's label swaps to confirm. The check resets only after the swap back ends.
 	let copied = $state(false);
 	let tipLabel = $derived(copied ? 'Copied!' : 'Copy my button');
 	let tipMeasure = $state<HTMLElement>();
@@ -92,8 +87,6 @@
 	});
 	let checkShown = $state(false);
 	let resetTimer: ReturnType<typeof setTimeout>;
-	// The Clipboard API only exists in secure contexts; plain-http previews (e.g. the dev server
-	// opened over LAN) fall back to the legacy copy command.
 	async function writeClipboard(text: string) {
 		if (window.isSecureContext && navigator.clipboard) return navigator.clipboard.writeText(text);
 		const area = document.createElement('textarea');
@@ -108,6 +101,83 @@
 		if (!ok) throw new Error('Copy failed');
 	}
 
+	const TWINKLE = [0, 1, 1, 2, 2, 2, 1, 0];
+	const PASTEL_STARS = [
+		[255, 244, 201],
+		[246, 184, 214],
+		[201, 186, 246],
+		[184, 226, 246]
+	];
+	const pack = (r: number, g: number, b: number, a: number) =>
+		((Math.round(a) << 24) | (b << 16) | (g << 8) | r) >>> 0;
+
+	let burstCanvas = $state<HTMLCanvasElement>();
+	let burstFrame = 0;
+
+	function triggerCopyBurst() {
+		const canvas = burstCanvas;
+		if (!canvas || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		cancelAnimationFrame(burstFrame);
+		const CELL = 3;
+		const size = Math.ceil(96 / CELL);
+		canvas.width = size;
+		canvas.height = size;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) return;
+		const image = ctx.createImageData(size, size);
+		const cells = new Uint32Array(image.data.buffer);
+		const center = size / 2;
+		const palette = [[85, 197, 138], ...PASTEL_STARS];
+		const started = performance.now();
+		const sparks = Array.from({ length: 10 }, (_, i) => {
+			const angle = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+			const speed = 0.055 + Math.random() * 0.04;
+			const star = i % 2 === 0;
+			return {
+				vx: Math.cos(angle) * speed,
+				vy: Math.sin(angle) * speed,
+				life: star ? 520 + Math.random() * 180 : 300 + Math.random() * 140,
+				star,
+				color: palette[i % palette.length]
+			};
+		});
+		const plot = (x: number, y: number, color: number[], alpha: number) => {
+			if (x < 0 || y < 0 || x >= size || y >= size || alpha <= 0) return;
+			cells[y * size + x] = pack(color[0], color[1], color[2], alpha);
+		};
+		const step = (now: number) => {
+			const age = now - started;
+			cells.fill(0);
+			let alive = false;
+			for (const s of sparks) {
+				if (age >= s.life) continue;
+				alive = true;
+				const t = age / s.life;
+				const fade = 255 * (t > 0.72 ? (1 - t) / 0.28 : 1);
+				const travel = 220 * (1 - Math.exp(-age / 220));
+				const x = Math.round(center + s.vx * travel);
+				const y = Math.round(center + s.vy * travel - age * 0.005);
+				const arms = s.star ? (TWINKLE[Math.floor(t * TWINKLE.length)] ?? 0) : 0;
+				plot(x, y, arms ? [255, 255, 255] : s.color, fade);
+				for (let k = 1; k <= arms; k++) {
+					const a = k === arms && arms > 1 ? fade * 0.55 : fade;
+					plot(x + k, y, s.color, a);
+					plot(x - k, y, s.color, a);
+					plot(x, y + k, s.color, a);
+					plot(x, y - k, s.color, a);
+				}
+			}
+			ctx.putImageData(image, 0, 0);
+			if (alive) burstFrame = requestAnimationFrame(step);
+			else {
+				canvas.width = 0;
+				canvas.height = 0;
+				burstFrame = 0;
+			}
+		};
+		burstFrame = requestAnimationFrame(step);
+	}
+
 	async function copyButton() {
 		try {
 			await writeClipboard(buttonCode);
@@ -117,6 +187,7 @@
 		clearTimeout(resetTimer);
 		copied = true;
 		checkShown = true;
+		triggerCopyBurst();
 		resetTimer = setTimeout(() => {
 			copied = false;
 			resetTimer = setTimeout(() => (checkShown = false), 250);
@@ -128,19 +199,16 @@
 		minute: '2-digit',
 		timeZone: 'Europe/Warsaw'
 	});
-	// Rendered on the server too, so hydration doesn't swap a placeholder for the time.
 	let time = $state(clock.format(new Date()));
 	let list: HTMLUListElement;
 
 	let { data } = $props();
-	// Seeded from the server once; the interval below keeps it fresh.
 	let weather = $state(untrack(() => data.weather));
 
 	onMount(() => {
 		const tick = () => (time = clock.format(new Date()));
 		tick();
 		const interval = setInterval(tick, 10_000);
-		// The server sent the weather with the page; this only keeps it fresh.
 		const refresh = setInterval(
 			async () => (weather = (await getWeather(fetch)) ?? weather),
 			15 * 60_000
@@ -148,12 +216,12 @@
 		return () => {
 			clearInterval(interval);
 			clearInterval(refresh);
+			cancelAnimationFrame(burstFrame);
+			cancelAnimationFrame(preview.frame);
 		};
 	});
 
-	// The previews are fixed-position and read the cursor from these two variables.
-	// The preview chases the cursor with a little lag and leans into horizontal movement.
-	const FOLLOW = 90; // ms for the card to close ~63% of the gap
+	const FOLLOW = 90;
 	const preview = { x: 0, y: 0, tx: 0, ty: 0, tilt: 0, frame: 0, last: 0 };
 
 	function placePreview() {
@@ -169,7 +237,6 @@
 		const dx = (preview.tx - preview.x) * k;
 		preview.x += dx;
 		preview.y += (preview.ty - preview.y) * k;
-		// Lean from horizontal speed (px per ms), eased so it settles back upright.
 		const lean = Math.max(-8, Math.min(8, (dx / Math.max(dt, 1)) * 6));
 		preview.tilt += (lean - preview.tilt) * k;
 		placePreview();
@@ -183,7 +250,6 @@
 	function trackPreview(event: PointerEvent) {
 		preview.tx = Math.min(event.clientX + 20, window.innerWidth - 344);
 		preview.ty = Math.min(event.clientY + 20, window.innerHeight - 250);
-		// Entering the list (or reduced motion): jump straight to the cursor so it never flies in from afar.
 		if (event.type === 'pointerenter' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
 			cancelAnimationFrame(preview.frame);
 			preview.frame = 0;
@@ -213,21 +279,31 @@
 	<PixelStars />
 	<header class="hero">
 		<div class="frame">
-			<HeroArtwork />
-			{#if !mobile.current}
-				<div class="presence-slot">
-					{@render widgets()}
-				</div>
-			{/if}
+			<HeroArtwork>
+				{#if !mobile.current}
+					<div class="presence-slot">
+						{@render widgets()}
+					</div>
+				{/if}
+			</HeroArtwork>
 		</div>
 	</header>
 
 	<main>
 		<div class="greeting">
-			<h1 class="rise" style="--d: 80ms; --y: 16px; --blur: 4px">Hello, I'm <span>Mufaro</span></h1>
+			<h1 class="rise" style="--d: 80ms; --y: 16px; --blur: 4px">
+				Hello, I'm <span>Mufaro</span><svg
+					class="greet-star"
+					viewBox="0 0 7 7"
+					shape-rendering="crispEdges"
+					aria-hidden="true"
+				>
+					<path d="M3 0h1v2h1v1h2v1h-2v1h-1v2h-1v-2h-1v-1h-2v-1h2v-1h1z" />
+					<rect x="3" y="3" width="1" height="1" fill="#fff" />
+				</svg>
+			</h1>
 			<div class="now fade" style="--d: 80ms">
 				<p><span class="digits"><Reel value={time} /></span> in Poland</p>
-				<!-- Always rendered so the row's height is reserved before the weather arrives. -->
 				<p class="weather">
 					{#if weather}
 						<span class="sky">
@@ -296,7 +372,6 @@
 										<span>↗</span>
 									</span>
 								</span>
-								<!-- Pixel star in the same style as the hero's sparks, stuck on the card's corner. -->
 								<svg class="sticker" viewBox="0 0 7 7" shape-rendering="crispEdges">
 									<path d="M3 0h1v2h1v1h2v1h-2v1h-1v2h-1v-2h-1v-1h-2v-1h2v-1h1z" />
 									<rect x="3" y="3" width="1" height="1" fill="#fff" />
@@ -314,6 +389,7 @@
 				<div class="mine">
 					<img src="/images/88x31.png" alt="mufaro.dev" width="88" height="31" />
 					<span class="t-tt-wrap" class:is-copied={copied}>
+						<canvas bind:this={burstCanvas} class="burst" aria-hidden="true"></canvas>
 						<button
 							type="button"
 							class="t-tt-trigger"
@@ -347,7 +423,6 @@
 						>
 							<SwapText text={tipLabel} />
 						</span>
-						<!-- Measures the label about to show, so the tooltip can animate its width to fit. -->
 						<span class="t-tt tip-measure" bind:this={tipMeasure} aria-hidden="true">{tipLabel}</span>
 					</span>
 					<span class="sr-only" role="status">{copied ? 'Copied to clipboard' : ''}</span>
@@ -355,7 +430,6 @@
 			</div>
 			<div class="marquee">
 				{#each rows as row, r (r)}
-					<!-- Each row is rendered twice so the loop never shows a seam; the copy is hidden from AT. -->
 					<div class="track" class:reverse={r === 1}>
 						{#each [0, 1] as copy (copy)}
 							<div class="set" aria-hidden={copy === 1}>
@@ -372,13 +446,18 @@
 						{/each}
 					</div>
 				{/each}
-				<!-- Progressive blur: stacked layers, each blurring harder over a thinner edge band. -->
 				<div class="edge left" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 				<div class="edge right" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 			</div>
 		</section>
 
-		<footer class="fade" style="--d: 560ms">( ˶ˆᗜˆ˵ ) thanks for stopping by ✧</footer>
+		<footer class="fade" style="--d: 560ms">
+			( ˶ˆᗜˆ˵ ) thanks for stopping by
+			<svg class="foot-star" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true">
+				<path d="M3 0h1v2h1v1h2v1h-2v1h-1v2h-1v-2h-1v-1h-2v-1h2v-1h1z" />
+				<rect x="3" y="3" width="1" height="1" fill="#fff" />
+			</svg>
+		</footer>
 	</main>
 </div>
 
@@ -405,9 +484,6 @@
 	.frame {
 		position: relative;
 		height: 100%;
-		overflow: hidden;
-		border-radius: 16px;
-		background: #09090d;
 	}
 	.presence-slot {
 		display: flex;
@@ -417,11 +493,10 @@
 		left: 24px;
 		right: 24px;
 		bottom: 24px;
-		z-index: 1;
+		pointer-events: auto;
 	}
 
 	main {
-		/* Positioned so it paints above the fixed star canvas. */
 		position: relative;
 		display: flex;
 		flex-direction: column;
@@ -439,7 +514,6 @@
 		justify-content: space-between;
 		gap: 12px 16px;
 	}
-	/* Doto: the same dot-matrix face as the clock, in the spirit of Nothing's Ndot. */
 	h1 {
 		font-family: 'Doto Variable', var(--font-mono);
 		font-size: 32px;
@@ -450,6 +524,22 @@
 	}
 	h1 span {
 		color: var(--text);
+	}
+	.greet-star {
+		display: inline-block;
+		width: 11px;
+		height: 11px;
+		margin-left: 5px;
+		vertical-align: super;
+		fill: color-mix(in srgb, var(--accent) 72%, #fff);
+		filter: drop-shadow(0 0 5px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.65));
+		transition:
+			transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1),
+			fill 1.5s ease,
+			filter 1.5s ease;
+	}
+	h1:hover .greet-star {
+		transform: scale(1.25) rotate(24deg);
 	}
 	.now {
 		display: grid;
@@ -491,27 +581,40 @@
 		text-wrap: pretty;
 	}
 	.intro mark {
-		padding: 2px 7px;
-		border-radius: 4px;
+		display: inline-block;
+		padding: 1px 7px;
+		border-radius: 5px;
 		background: rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.14);
+		box-shadow: inset 0 0 0 1px rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.24);
 		color: var(--accent);
 		transition:
 			color 1.5s ease,
-			background-color 1.5s ease;
+			background-color 220ms ease,
+			box-shadow 220ms ease,
+			transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+	.intro mark:hover {
+		background: rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.22);
+		box-shadow:
+			inset 0 0 0 1px rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.45),
+			0 0 12px rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.22);
+		transform: translateY(-1px) scale(1.03);
 	}
 	.intro a {
 		color: var(--text);
 		text-decoration: underline;
 		text-decoration-color: var(--faint);
 		text-underline-offset: 4px;
-		transition: text-decoration-color 150ms ease;
+		transition:
+			text-decoration-color 150ms ease,
+			text-shadow 180ms ease;
 	}
 	.intro a:hover {
 		text-decoration-color: var(--accent);
+		text-shadow: 0 0 10px rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.4);
 	}
 
 	.widgets h2 {
-		/* Extra clearance so the presence card's -12px top-right star sticker never touches the rule. */
 		margin-bottom: 16px;
 	}
 	.widgets-stack {
@@ -556,7 +659,8 @@
 		padding: 10px 12px;
 		border-radius: 10px;
 		transition:
-			background-color 150ms ease,
+			background-color 180ms ease,
+			box-shadow 180ms ease,
 			opacity 150ms ease;
 	}
 	.icon {
@@ -564,6 +668,7 @@
 		align-self: center;
 		width: 40px;
 		height: 40px;
+		transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
 	}
 	.name {
 		grid-area: name;
@@ -576,6 +681,7 @@
 		color: var(--faint);
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
+		transition: color 180ms ease;
 	}
 	.blurb {
 		grid-area: blurb;
@@ -630,18 +736,22 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.projects a:hover {
-			background: rgb(242 238 234 / 0.06);
+			background: rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.08);
+			box-shadow: inset 0 0 0 1px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.16);
+		}
+		.projects a:hover .icon {
+			transform: scale(1.09) rotate(-4deg);
+		}
+		.projects a:hover .meta {
+			color: var(--dim);
 		}
 		.projects:hover a:not(:hover) {
 			opacity: 0.5;
 		}
-		/* Dimmed rows become stacking contexts, trapping their fading preview's z-index; lift the
-		   whole list so a preview never slips under the 88x31 marquee below. */
 		.projects {
 			position: relative;
 			z-index: 10;
 		}
-		/* The row's own image becomes the floating preview that follows the cursor. */
 		.preview {
 			position: fixed;
 			top: 0;
@@ -651,7 +761,6 @@
 			margin: 0;
 			pointer-events: none;
 			opacity: 0;
-			/* Position follows the cursor instantly; only the fade and scale animate. */
 			translate: var(--px, 0) var(--py, 0);
 			scale: 0.96;
 			rotate: calc(-2deg + var(--tilt, 0deg));
@@ -664,7 +773,6 @@
 			opacity: 1;
 			scale: 1;
 		}
-		/* The sticker lands a beat after the card. */
 		.sticker {
 			scale: 0.4;
 			rotate: -30deg;
@@ -703,6 +811,17 @@
 		display: block;
 		image-rendering: pixelated;
 	}
+	.mine .burst {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 96px;
+		height: 96px;
+		translate: -50% -50%;
+		image-rendering: pixelated;
+		pointer-events: none;
+		z-index: 2;
+	}
 	.mine button {
 		display: grid;
 		place-items: center;
@@ -716,18 +835,21 @@
 		transition:
 			color 150ms ease,
 			background-color 150ms ease,
-			box-shadow 150ms ease;
+			box-shadow 150ms ease,
+			transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
 	}
 	.mine button:hover {
 		color: var(--text);
 		background: rgb(242 238 234 / 0.1);
+	}
+	.mine button:active {
+		transform: scale(0.9);
 	}
 	.mine button.is-copied {
 		color: #55c58a;
 		background: rgb(85 197 138 / 0.12);
 		box-shadow: inset 0 0 0 1px rgb(85 197 138 / 0.35);
 	}
-	/* Inline svgs sit on a text baseline; make each icon cell exactly the icon so it centres. */
 	.mine .t-icon-swap {
 		display: grid;
 		line-height: 0;
@@ -736,7 +858,6 @@
 		display: grid;
 		place-items: center;
 	}
-	/* The check is drawn at icon size, so the bob and blur are scaled down to match. */
 	.mine .t-success-check {
 		--check-y-amount: 6px;
 		--check-blur-from: 4px;
@@ -745,7 +866,6 @@
 		stroke-dasharray: 21;
 		stroke-dashoffset: 21;
 	}
-	/* The tooltip stays up while the confirmation is showing, not just on hover. */
 	.mine .t-tt-wrap.is-copied .t-tt {
 		opacity: 1;
 		transform: translate(-50%, 0) scale(1);
@@ -783,6 +903,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
+		padding-block: 4px;
+		margin-block: -4px;
 		overflow: hidden;
 	}
 	.track {
@@ -806,9 +928,22 @@
 		display: block;
 		image-rendering: pixelated;
 	}
+	.set a,
+	.set > img {
+		transition:
+			transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+			filter 180ms ease;
+	}
 	.set a {
 		display: block;
 		border-radius: 2px;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.set a:hover,
+		.set > img:hover {
+			transform: translateY(-2px) scale(1.07);
+			filter: drop-shadow(0 4px 10px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.32));
+		}
 	}
 	@keyframes marquee {
 		to {
@@ -835,7 +970,6 @@
 		position: absolute;
 		inset: 0;
 	}
-	/* Each layer starts further toward the outer edge and blurs harder. */
 	.edge i:nth-child(1) {
 		backdrop-filter: blur(1px);
 		mask-image: linear-gradient(var(--dir), transparent, #000 50%);
@@ -853,8 +987,22 @@
 	}
 
 	footer {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		align-self: flex-start;
 		font-size: 13px;
 		color: var(--faint);
+	}
+	.foot-star {
+		width: 10px;
+		height: 10px;
+		fill: var(--pink);
+		filter: drop-shadow(0 0 4px rgb(246 184 214 / 0.55));
+		transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+	footer:hover .foot-star {
+		transform: scale(1.3) rotate(24deg);
 	}
 
 	a:focus-visible,
@@ -863,12 +1011,6 @@
 		outline-offset: 3px;
 	}
 
-	/* First-visit entrance, one wave down the column while the hero dissolves open.
-	   The title leads and travels furthest; content follows with shrinking gaps and smaller
-	   rises; the clock, section label and footer only fade. Delays and distances are set
-	   per element in the markup.
-	   Fill mode is backwards only, so no transform or filter outlives the animation:
-	   either would become the containing block for the fixed project previews. */
 	.rise {
 		animation: rise 600ms cubic-bezier(0.23, 1, 0.32, 1) var(--d) backwards;
 	}
@@ -901,18 +1043,27 @@
 		.preview {
 			transition: opacity 150ms ease;
 		}
+		.mine .burst {
+			display: none;
+		}
+		.greet-star,
+		.foot-star,
+		.intro mark,
+		.icon,
+		.set a,
+		.set > img {
+			transition: none;
+		}
 		.sticker {
 			scale: 1 !important;
 			rotate: 0deg !important;
 		}
-		/* No auto-scroll; the rows become plain horizontal scrollers. */
 		.marquee {
 			overflow-x: auto;
 		}
 		.track {
 			animation: none;
 		}
-		/* Collapse the wave: everything fades in together, no movement or blur. */
 		.rise,
 		.fade {
 			animation: fade 300ms ease-out backwards;

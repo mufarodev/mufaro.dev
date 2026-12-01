@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { Attachment } from 'svelte/attachments';
+	import { ease } from '$lib/band';
 	import { getLanyard } from '$lib/stores/lanyard.svelte';
 	import { formatDuration, getPlayback, statusLabels } from '$lib/presence';
 	import ActivityArtwork from './activity-artwork.svelte';
 	import SwapText from './swap-text.svelte';
+
+	type RGB = { r: number; g: number; b: number };
+	type Star = { x: number; y: number; born: number; life: number; color: number[] };
 
 	const presence = getLanyard();
 	const moods = {
@@ -14,11 +17,18 @@
 		offline: '( -_-) zzZ'
 	};
 	const TICKS = 48;
-	// Same 4x4 Bayer matrix as the hero art, at 2 CSS pixels per dither pixel.
 	const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 	const PIXEL = 2;
-	// How quickly the shown progress chases the real one, in ms. Short enough to be invisible
-	// during playback, long enough that a track change reads as a sweep.
+	const GLIMM_CELL = 3;
+	const GLIMM_DURATION = 1150;
+	const GLIMM_SKEW = 0.325;
+	const STAR_COLORS = [
+		[255, 244, 201],
+		[246, 184, 214],
+		[201, 186, 246],
+		[184, 226, 246]
+	];
+	const TWINKLE = [0, 1, 1, 2, 2, 2, 1, 0];
 	const SMOOTH = 150;
 
 	let activity = $derived(presence.activity);
@@ -26,15 +36,300 @@
 	let title = $derived(activity?.title ?? presence.label);
 	let subtitle = $derived(activity ? activity.subtitle : moods[presence.status]);
 	let song = $derived(activity ? (activity.href ?? `${activity.title}:${activity.subtitle}`) : '');
+	let track = $derived(
+		activity?.music ? (activity.href ?? `${activity.title}:${activity.subtitle}`) : ''
+	);
+	let previousTrack = '';
 	let bars = $derived(waveform(song));
 	let start = $derived(activity?.timestamps?.start);
 	let end = $derived(activity?.timestamps?.end);
+	let cardEl = $state<HTMLElement>();
+	let artworkEl = $state<HTMLElement>();
+	let ditherCanvas = $state<HTMLCanvasElement>();
+	let ditherCtx: CanvasRenderingContext2D | null = null;
+	let ditherImage: ImageData | null = null;
+	let ditherCells: Uint32Array | null = null;
+	let glimmCanvas = $state<HTMLCanvasElement>();
 	let ticks = $state<HTMLElement>();
-	// Survives effect reruns, so a new track sweeps from wherever the last one had got to.
 	let shown: number | undefined;
+	let wiping = false;
 
-	// One loop drives the whole meter through three CSS variables (--p playhead, --x its position,
-	// --t time), so ticks light, grow and breathe continuously instead of switching on once a second.
+	function pack(r: number, g: number, b: number, a: number) {
+		return ((Math.round(a) << 24) | (b << 16) | (g << 8) | r) >>> 0;
+	}
+
+	function sizeDither() {
+		const canvas = ditherCanvas;
+		if (!canvas) return 'empty' as const;
+		const width = Math.ceil(canvas.clientWidth / PIXEL);
+		const height = Math.ceil(canvas.clientHeight / PIXEL);
+		if (!width || !height) return 'empty' as const;
+		if (!ditherImage || canvas.width !== width || canvas.height !== height) {
+			canvas.width = width;
+			canvas.height = height;
+			ditherCtx = canvas.getContext('2d');
+			if (!ditherCtx) return 'empty' as const;
+			ditherImage = ditherCtx.createImageData(width, height);
+			ditherCells = new Uint32Array(ditherImage.data.buffer);
+			return 'resized' as const;
+		}
+		return 'same' as const;
+	}
+
+	function paintDither(wipe?: { pos: number; from: RGB; to: RGB }) {
+		if (!ditherCtx || !ditherImage || !ditherCells) return;
+		const { width, height } = ditherImage;
+		const cells = ditherCells;
+		cells.fill(0);
+		const target = wipe?.to ?? presence.color;
+		const from = wipe?.from ?? target;
+		const skew = GLIMM_SKEW * (height / width);
+		const oldWord = pack(from.r, from.g, from.b, 255);
+		const newWord = pack(target.r, target.g, target.b, 255);
+		for (let y = 0; y < height; y++) {
+			const ny = y / height;
+			const rowOffset = (y % 4) * 4;
+			const skewShift = (ny - 0.5) * skew;
+			for (let x = 0; x < width; x++) {
+				const nx = x / width;
+				const glow = Math.max(0, 1 - Math.hypot(nx * 1.15, ny));
+				let density = glow * glow * 0.75;
+				let word = newWord;
+				if (wipe) {
+					const axis = nx + skewShift;
+					const d = axis - wipe.pos;
+					if (d > -0.35 && d < 0.35) {
+						density += Math.exp(-d * d * 48) * 0.24 * Math.max(0.25, glow);
+					}
+					word = axis <= wipe.pos ? newWord : oldWord;
+				}
+				if (density <= (BAYER[rowOffset + (x % 4)] + 0.5) / 16) continue;
+				cells[y * width + x] = word;
+			}
+		}
+		ditherCtx.putImageData(ditherImage, 0, 0);
+	}
+
+	$effect(() => {
+		const canvas = ditherCanvas;
+		void presence.color;
+		if (!canvas) return;
+		if (!wiping && sizeDither() !== 'empty') paintDither();
+		const observer = new ResizeObserver(() => {
+			if (!wiping && sizeDither() === 'resized') paintDither();
+		});
+		observer.observe(canvas);
+		return () => observer.disconnect();
+	});
+
+	$effect(() => {
+		const next = track;
+		const from = untrack(() => previousTrack);
+		previousTrack = next;
+		if (
+			!glimmCanvas ||
+			!from ||
+			!next ||
+			from === next ||
+			document.hidden ||
+			matchMedia('(prefers-reduced-motion: reduce)').matches
+		)
+			return;
+
+		const canvas = glimmCanvas;
+		const width = Math.max(1, Math.ceil(canvas.clientWidth / GLIMM_CELL));
+		const height = Math.max(1, Math.ceil(canvas.clientHeight / GLIMM_CELL));
+		canvas.width = width;
+		canvas.height = height;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) return;
+
+		const image = ctx.createImageData(width, height);
+		const cells = new Uint32Array(image.data.buffer);
+		const skew = GLIMM_SKEW * (height / width);
+
+		const startColor = untrack(() => ({ ...presence.color }));
+		const chaseColor: RGB = { ...startColor };
+
+		const coverAnim = artworkEl?.animate(
+			[
+				{ transform: 'scale(1) rotate(0deg)' },
+				{ transform: 'scale(0.9) rotate(-2.5deg)', offset: 0.3 },
+				{ transform: 'scale(1.05) rotate(1.2deg)', offset: 0.68 },
+				{ transform: 'scale(1) rotate(0deg)' }
+			],
+			{ duration: 420, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+		);
+		const stickerAnim = cardEl?.querySelector('.sticker')?.animate(
+			[
+				{ transform: 'scale(1) rotate(0deg)' },
+				{ transform: 'scale(1.36) rotate(24deg)', offset: 0.36 },
+				{ transform: 'scale(0.92) rotate(-6deg)', offset: 0.72 },
+				{ transform: 'scale(1) rotate(0deg)' }
+			],
+			{ delay: 520, duration: 560, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+		);
+
+		const stars: Star[] = [];
+		const started = performance.now();
+		let last = started;
+		let budget = 0;
+		let frame = 0;
+		wiping = true;
+
+		function plot(x: number, y: number, color: number[], alpha: number) {
+			if (x < 0 || y < 0 || x >= width || y >= height || alpha <= 0) return;
+			cells[y * width + x] = pack(color[0], color[1], color[2], alpha);
+		}
+
+		function albumRgb(color: RGB) {
+			const cr = color.r / 255;
+			const cg = color.g / 255;
+			const cb = color.b / 255;
+			const avg = (cr + cg + cb) / 3;
+			return [
+				Math.max(0, Math.min(1, avg + (cr - avg) * 1.85 + 0.16)),
+				Math.max(0, Math.min(1, avg + (cg - avg) * 1.85 + 0.16)),
+				Math.max(0, Math.min(1, avg + (cb - avg) * 1.85 + 0.16))
+			] as const;
+		}
+
+		function spawnStar(pos: number, now: number, influence: number) {
+			const ny = 0.12 + Math.random() * 0.76;
+			const axis = pos - 0.04 - Math.random() * 0.12;
+			const nx = axis - (ny - 0.5) * skew;
+			const x = Math.round(nx * width);
+			const y = Math.round(ny * height);
+			if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) return;
+			const [ar, ag, ab] = albumRgb(chaseColor);
+			const vivid = [Math.round(ar * 255), Math.round(ag * 255), Math.round(ab * 255)];
+			const soft = [
+				Math.round((ar * 0.65 + 0.35) * 255),
+				Math.round((ag * 0.65 + 0.35) * 255),
+				Math.round((ab * 0.65 + 0.35) * 255)
+			];
+			const useAlbum = Math.random() < influence * 0.88;
+			const color = useAlbum
+				? Math.random() < 0.6
+					? vivid
+					: soft
+				: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)];
+			stars.push({
+				x,
+				y,
+				born: now,
+				life: 460 + Math.random() * 240,
+				color
+			});
+		}
+
+		function finish() {
+			wiping = false;
+			canvas.width = 0;
+			canvas.height = 0;
+			paintDither();
+		}
+
+		const step = (now: number) => {
+			const elapsed = now - started;
+			const dt = Math.min(now - last, 64);
+			last = now;
+
+			const target = presence.color;
+			const k = 1 - Math.exp(-dt / 50);
+			chaseColor.r += (target.r - chaseColor.r) * k;
+			chaseColor.g += (target.g - chaseColor.g) * k;
+			chaseColor.b += (target.b - chaseColor.b) * k;
+
+			const t = Math.min(1, elapsed / GLIMM_DURATION);
+			const travel = ease(t) * 0.55 + t * 0.45;
+			const pos = -0.16 + travel * 1.32;
+			const time = now / 1000;
+
+			cells.fill(0);
+			if (t < 1) {
+				paintDither({ pos, from: startColor, to: chaseColor });
+				const env = Math.min(1, t / 0.08) * Math.min(1, (1 - t) / 0.18);
+				const u = Math.max(0, Math.min(1, (pos - 0.32) / 0.4));
+				const influence = u * u * (3 - 2 * u);
+				const mix = influence * 0.9;
+				const [ar, ag, ab] = albumRgb(chaseColor);
+				const quant = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 5) * 51;
+
+				for (let y = 0; y < height; y++) {
+					const ny = y / height;
+					const rowOffset = (y % 4) * 4;
+					const skewShift = (ny - 0.5) * skew;
+					const onYEdge = y === 0 || y === height - 1;
+					for (let x = 0; x < width; x++) {
+						const nx = x / width;
+						const axis = nx + skewShift;
+						const d = axis - pos;
+						if (d > 0.35 || d < -0.5) continue;
+						const crest = Math.exp(-d * d * 75);
+						const echo = 0.38 * Math.exp(-((d + 0.16) ** 2) * 100);
+						const edge = onYEdge || x === 0 || x === width - 1 ? 0.65 * Math.exp(-d * d * 60) : 0;
+						const band = (crest + echo + edge) * env * 0.95;
+						if (band <= (BAYER[rowOffset + (x % 4)] + 0.5) / 16) continue;
+
+						const phase = axis * 1.35 + ny * 0.45 + time * 0.25;
+						const rr = 0.74 + 0.5 * Math.cos(6.28318 * (phase + 0.92));
+						const rg = 0.72 + 0.52 * Math.cos(6.28318 * (phase + 0.25));
+						const rb = 0.76 + 0.48 * Math.cos(6.28318 * (phase + 0.58));
+						const shimmer = 0.18 * Math.cos(6.28318 * (phase * 0.9));
+						const r = quant(rr * (1 - mix) + (ar + shimmer) * mix);
+						const g = quant(rg * (1 - mix) + (ag + shimmer) * mix);
+						const b = quant(rb * (1 - mix) + (ab + shimmer) * mix);
+						cells[y * width + x] = pack(r, g, b, edge > 0.15 ? 255 : 230);
+					}
+				}
+				if (pos > 0.05 && pos < 0.96) {
+					budget += dt * 0.026;
+					for (; budget >= 1; budget--) {
+						if (stars.length < 16) spawnStar(pos, now, influence);
+					}
+				}
+			} else if (wiping) {
+				wiping = false;
+				paintDither();
+			}
+
+			for (let i = stars.length - 1; i >= 0; i--) {
+				const star = stars[i];
+				const age = now - star.born;
+				if (age >= star.life) {
+					stars.splice(i, 1);
+					continue;
+				}
+				const st = age / star.life;
+				const fade = 255 * (st > 0.75 ? (1 - st) / 0.25 : 1);
+				const arms = TWINKLE[Math.floor(st * TWINKLE.length)] ?? 0;
+				const sx = star.x;
+				const sy = Math.round(star.y - age * 0.004);
+				plot(sx, sy, arms ? [255, 255, 255] : star.color, fade);
+				for (let arm = 1; arm <= arms; arm++) {
+					const a = arm === arms && arms > 1 ? fade * 0.55 : fade * 0.9;
+					plot(sx + arm, sy, star.color, a);
+					plot(sx - arm, sy, star.color, a);
+					plot(sx, sy + arm, star.color, a);
+					plot(sx, sy - arm, star.color, a);
+				}
+			}
+
+			ctx.putImageData(image, 0, 0);
+			if ((t >= 1 && stars.length === 0) || elapsed > GLIMM_DURATION * 1.65) return finish();
+			frame = requestAnimationFrame(step);
+		};
+
+		frame = requestAnimationFrame(step);
+		return () => {
+			cancelAnimationFrame(frame);
+			coverAnim?.cancel();
+			stickerAnim?.cancel();
+			finish();
+		};
+	});
+
 	$effect(() => {
 		const el = ticks;
 		if (!el || start === undefined || end === undefined || end <= start) return;
@@ -71,7 +366,6 @@
 		};
 	});
 
-	// A made-up but stable waveform per song: seeded from the track, smoothed so it reads as audio.
 	function waveform(seed: string) {
 		let hash = 2166136261;
 		for (const char of seed) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
@@ -82,30 +376,6 @@
 		});
 		return noise.map((value, i) => 0.3 + 0.7 * (value + (noise[i - 1] ?? value)) * 0.5);
 	}
-
-	// A glow from the artwork corner, drawn as ordered-dither dot density in the album colour.
-	const dither: Attachment<HTMLCanvasElement> = (canvas) => {
-		const { r, g, b } = presence.color;
-		const observer = new ResizeObserver(() => {
-			const width = Math.ceil(canvas.clientWidth / PIXEL);
-			const height = Math.ceil(canvas.clientHeight / PIXEL);
-			if (!width || !height) return;
-			canvas.width = width;
-			canvas.height = height;
-			const context = canvas.getContext('2d')!;
-			const image = context.createImageData(width, height);
-			for (let y = 0; y < height; y++) {
-				for (let x = 0; x < width; x++) {
-					const glow = Math.max(0, 1 - Math.hypot((x / width) * 1.15, y / height));
-					if (glow * glow * 0.75 <= (BAYER[(y % 4) * 4 + (x % 4)] + 0.5) / 16) continue;
-					image.data.set([r, g, b, 255], (y * width + x) * 4);
-				}
-			}
-			context.putImageData(image, 0, 0);
-		});
-		observer.observe(canvas);
-		return () => observer.disconnect();
-	};
 </script>
 
 {#snippet star(className: string)}
@@ -115,10 +385,10 @@
 	</svg>
 {/snippet}
 
-<!-- Only mounted once Lanyard answers, so it animates in with real data instead of hydrating a placeholder. -->
 {#if presence.avatar}
 	<svelte:element
 		this={activity?.href ? 'a' : 'div'}
+		bind:this={cardEl}
 		class="presence"
 		class:is-avatar={!activity}
 		href={activity?.href ?? undefined}
@@ -130,10 +400,10 @@
 		role={activity?.href ? undefined : 'status'}
 		style:--presence-accent={`rgb(${presence.color.r} ${presence.color.g} ${presence.color.b})`}
 	>
-		<canvas class="dither" {@attach dither} aria-hidden="true"></canvas>
+		<canvas bind:this={ditherCanvas} class="dither" aria-hidden="true"></canvas>
 		<span class="screen">
 			<span class="cover">
-				<span class="artwork">
+				<span bind:this={artworkEl} class="artwork">
 					<ActivityArtwork
 						image={activity ? activity.image : presence.avatar}
 						music={activity?.music ?? false}
@@ -150,8 +420,6 @@
 			</span>
 
 			{#if playback && activity}
-				<!-- Ring caps, a waveform that lights up as the song plays, and a star above and below
-				     the playhead. -->
 				<span
 					class="meter"
 					role="progressbar"
@@ -189,6 +457,7 @@
 				{#if activity?.href}↗{/if}
 			</span>
 		</span>
+		<canvas bind:this={glimmCanvas} class="glimm-canvas" aria-hidden="true"></canvas>
 		{@render star('sticker')}
 	</svelte:element>
 {/if}
@@ -199,7 +468,6 @@
 		display: block;
 		color: #f5f5f7;
 		text-decoration: none;
-		/* Smooth corners to sit inside the hero frame's 16px radius, inset by the 24px slot. */
 		isolation: isolate;
 		border-radius: 12px;
 		background: #0b0b10;
@@ -214,7 +482,17 @@
 		width: 100%;
 		height: 100%;
 		border-radius: inherit;
-		opacity: 0.3;
+		opacity: 0.34;
+		image-rendering: pixelated;
+		pointer-events: none;
+	}
+	.glimm-canvas {
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		width: 100%;
+		height: 100%;
+		border-radius: inherit;
 		image-rendering: pixelated;
 		pointer-events: none;
 	}
@@ -226,7 +504,6 @@
 		padding: 14px 14px 4px;
 	}
 
-	/* Entrance: the artwork pops in, then each line of copy follows. */
 	.cover,
 	.copy > :global(*) {
 		animation: presence-in 450ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
@@ -351,15 +628,11 @@
 		justify-content: space-between;
 		height: 100%;
 	}
-	/* --h is registered so a new track's waveform grows in (staggered along the bar) instead of
-	   snapping. Everything else comes from the playhead variables set by the loop above. */
 	@property --h {
 		syntax: '<number>';
 		inherits: false;
 		initial-value: 0.5;
 	}
-	/* --on: 0 to 1 as the playhead crosses this tick. --near: a bump around the playhead that
-	   breathes with --t, so the leading edge of the bar ripples. */
 	.tick {
 		--on: clamp(0, var(--p) - var(--i), 1);
 		--near: max(0, 1 - abs(var(--i) - var(--p) + 0.5) / 5);
@@ -387,7 +660,6 @@
 		width: 9px;
 		height: 9px;
 		margin-block: -2px;
-		/* The album colour itself, not the washed-out glow the ticks use; the white centre pixel stays. */
 		fill: color-mix(in srgb, var(--presence-accent) 88%, #fff);
 		filter: drop-shadow(0 0 4px var(--presence-accent));
 	}
@@ -409,7 +681,6 @@
 		white-space: nowrap;
 		text-transform: lowercase;
 	}
-	/* Dot-matrix readout in the same face as the clock on the right. */
 	.time {
 		font-family: 'Doto Variable', monospace;
 		font-size: 14px;
@@ -428,6 +699,7 @@
 		position: absolute;
 		top: -12px;
 		right: -12px;
+		z-index: 3;
 		width: 28px;
 		height: 28px;
 		fill: color-mix(in srgb, var(--presence-accent) 70%, #fff);
@@ -442,6 +714,9 @@
 		outline-offset: 6px;
 	}
 	@media (prefers-reduced-motion: reduce) {
+		.glimm-canvas {
+			display: none;
+		}
 		.cover,
 		.copy > :global(*),
 		.status-dot::after {

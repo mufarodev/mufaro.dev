@@ -16,8 +16,6 @@ const percent = (value: unknown) =>
 	typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
 const series = (value: unknown) => (Array.isArray(value) ? value.slice(-48).map(percent) : []);
 
-// The origin is ours, but the browser only ever sees what passes through here:
-// known ids, clamped numbers, nothing else.
 export function cleanLabs(body: unknown): Lab[] {
 	const raw = (body as { labs?: unknown })?.labs;
 	if (!Array.isArray(raw)) return [];

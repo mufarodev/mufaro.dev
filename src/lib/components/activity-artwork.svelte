@@ -4,11 +4,10 @@
 	import { GameController03Icon, MusicNote01Icon } from '@hugeicons/core-free-icons';
 
 	let { image, music }: { image: string | null; music: boolean } = $props();
-	type Cover = { image: string | null; music: boolean };
-	// The first cover is server-rendered, so hydration doesn't flash a placeholder icon.
+	type Cover = { image: string | null; music: boolean; cors: boolean };
 	let covers = $state<[Cover, Cover]>([
-		untrack(() => ({ image, music })),
-		{ image: null, music: untrack(() => music) }
+		untrack(() => ({ image, music, cors: true })),
+		{ image: null, music: untrack(() => music), cors: true }
 	]);
 	let current = $state(0);
 
@@ -17,20 +16,25 @@
 		const shown = untrack(() => covers[current]);
 		if (shown.image === next.image && shown.music === next.music) return;
 		let cancelled = false;
-		const preload = new Image();
-		function reveal(image: string | null) {
+		function reveal(image: string | null, cors = true) {
 			if (cancelled) return;
 			const target = 1 - current;
-			covers[target] = { ...next, image };
+			covers[target] = { ...next, image, cors };
 			current = target;
 		}
-		// Keep the previous cover visible until the replacement has decoded.
+		function load(src: string, cors: boolean) {
+			const preload = new Image();
+			if (cors) preload.crossOrigin = 'anonymous';
+			preload.src = src;
+			return preload.decode().then(() => cors);
+		}
 		if (image) {
-			preload.src = image;
-			preload.decode().then(
-				() => reveal(next.image),
-				() => reveal(null)
-			);
+			load(image, true)
+				.catch(() => load(image, false))
+				.then(
+					(cors) => reveal(next.image, cors),
+					() => reveal(null)
+				);
 		} else {
 			untrack(() => reveal(null));
 		}
@@ -44,7 +48,14 @@
 	{#each covers as cover, index (index)}
 		<div class="cover t-icon" data-icon={index === 0 ? 'a' : 'b'}>
 			{#if cover.image}
-				<img src={cover.image} alt="" width="80" height="80" />
+				<img
+					src={cover.image}
+					alt=""
+					width="80"
+					height="80"
+					crossorigin={cover.cors ? 'anonymous' : undefined}
+					onerror={() => (cover.cors = false)}
+				/>
 			{:else}
 				<HugeiconsIcon icon={cover.music ? MusicNote01Icon : GameController03Icon} size={28} />
 			{/if}

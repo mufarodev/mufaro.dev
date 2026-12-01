@@ -197,27 +197,36 @@ body {
 	font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
 }
 
-/* The hero is sticky; rubber-band overscroll would drag it off the viewport edge. */
 html {
 	overscroll-behavior-y: none;
 }
 
-/* A cream mat with stepped pixel corners, so it reads like a sticker cut from the dither art.
-   Shared by the project previews and the Discord presence card. */
 .pixel-card {
 	background: #f2eeea;
 	clip-path: polygon(
-		0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0,
-		calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px,
-		100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px),
-		calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%,
-		8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px)
+		0 8px,
+		4px 8px,
+		4px 4px,
+		8px 4px,
+		8px 0,
+		calc(100% - 8px) 0,
+		calc(100% - 8px) 4px,
+		calc(100% - 4px) 4px,
+		calc(100% - 4px) 8px,
+		100% 8px,
+		100% calc(100% - 8px),
+		calc(100% - 4px) calc(100% - 8px),
+		calc(100% - 4px) calc(100% - 4px),
+		calc(100% - 8px) calc(100% - 4px),
+		calc(100% - 8px) 100%,
+		8px 100%,
+		8px calc(100% - 4px),
+		4px calc(100% - 4px),
+		4px calc(100% - 8px),
+		0 calc(100% - 8px)
 	);
 }
 
-/* Set by the inline script in app.html until the text fonts have loaded: the entrance and
-   the clock spin wait (still hidden by their backwards fill) instead of playing in a
-   fallback font. */
 .fonts-pending :is(.rise, .fade, .strip) {
 	animation-play-state: paused;
 }

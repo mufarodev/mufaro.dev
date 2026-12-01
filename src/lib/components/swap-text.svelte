@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 
-	// transitions.dev's three-phase text swap. The text is rendered as markup, so SSR already
-	// shows the right label and hydration has nothing to fill in.
 	let { text, class: className = '' }: { text: string; class?: string } = $props();
 	let shown = $state(untrack(() => text));
 	let phase = $state<'idle' | 'exit' | 'enter'>('idle');
@@ -19,7 +17,6 @@
 		const timeout = setTimeout(() => {
 			shown = next;
 			phase = 'enter';
-			// Two frames so the enter-start styles are painted before transitioning out of them.
 			requestAnimationFrame(() =>
 				requestAnimationFrame(() => {
 					if (!cancelled) phase = 'idle';

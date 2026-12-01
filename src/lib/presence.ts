@@ -39,7 +39,6 @@ export function getActivity(data: LanyardPresenceData | null) {
 			href: `https://open.spotify.com/track/${encodeURIComponent(data.spotify.track_id)}`
 		};
 	}
-	// Custom statuses aren't activities, and listening takes precedence over a running app.
 	const activity =
 		data.activities.find((activity) => activity.type === 2) ??
 		data.activities.find((activity) => activity.type !== 4);

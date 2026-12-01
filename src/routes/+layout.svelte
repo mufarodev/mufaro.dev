@@ -2,7 +2,6 @@
 	import '../app.css';
 	import '$lib/styles/transitions.css';
 	import { ModeWatcher } from 'mode-watcher';
-	// The rond build carries the roundness axis the greeting uses, on top of weight.
 	import '@fontsource-variable/google-sans-flex/rond.css';
 	import '@fontsource-variable/doto';
 	import sansFont from '@fontsource-variable/google-sans-flex/files/google-sans-flex-latin-rond-normal.woff2?url';
@@ -20,7 +19,6 @@
 	const avatar = `${site}/images/discord-avatar.webp`;
 	const link = (label: string, url: string) => ({ type: 2, style: 5, label, url });
 
-	// Discord components v2 embed: shown instead of the OG card when a link is posted in Discord.
 	const embed = {
 		component: {
 			type: 17,
@@ -50,7 +48,6 @@
 <svelte:head>
 	<title>Mufaro</title>
 	<link rel="icon" type="image/x-icon" href="/images/embed.webp" />
-	<!-- Fetched alongside the HTML so text doesn't reflow when the web font swaps in. -->
 	<link rel="preload" as="font" type="font/woff2" href={sansFont} crossorigin="anonymous" />
 	<link rel="preload" as="font" type="font/woff2" href={dotoFont} crossorigin="anonymous" />
 	<meta name="description" content="18 year old software & reverse engineer from Poland" />
