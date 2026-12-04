@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { getContext, untrack } from 'svelte';
+	import { HugeiconsIcon } from '@hugeicons/svelte';
+	import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons';
 	import { cubicBezier, ease } from '$lib/band';
 	import { HERO_OVERLAY, type HeroOverlay } from '$lib/warp';
 	import { getLanyard } from '$lib/stores/lanyard.svelte';
@@ -689,7 +691,7 @@
 
 		<span class="caption" aria-hidden="true">
 			<span class="service">{activity?.service ?? 'discord'}</span>
-			<span>
+			<span class="caption-meta">
 				{#if playback}
 					<span class="time"
 						>{formatDuration(playback.elapsed)}<i>/</i>{formatDuration(playback.duration)}</span
@@ -697,7 +699,7 @@
 				{:else}
 					{statusLabels[presence.status].toLowerCase()}
 				{/if}
-				{#if activity?.href}↗{/if}
+				{#if activity?.href}<HugeiconsIcon icon={ArrowUpRight01Icon} size={13} strokeWidth={2} />{/if}
 			</span>
 		</span>
 		<canvas bind:this={glimmCanvas} class="glimm-canvas" aria-hidden="true"></canvas>
@@ -877,12 +879,17 @@
 		display: flex;
 		justify-content: space-between;
 		gap: 8px;
-		align-items: baseline;
+		align-items: center;
 		padding: 4px 14px 12px;
 		font-size: 12px;
 		font-weight: 600;
 		line-height: 1.2;
 		color: rgb(245 245 247 / 0.5);
+	}
+	.caption-meta {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 	}
 	.service {
 		overflow: hidden;

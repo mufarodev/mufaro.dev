@@ -2,7 +2,14 @@
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { Copy01Icon } from '@hugeicons/core-free-icons';
+	import {
+		ArrowUpRight01Icon,
+		Copy01Icon,
+		DiscordIcon,
+		GithubIcon,
+		Mail01Icon,
+		TwitterIcon
+	} from '@hugeicons/core-free-icons';
 	import HeroArtwork from '$lib/components/hero-artwork.svelte';
 	import PixelStars from '$lib/components/pixel-stars.svelte';
 	import Reel from '$lib/components/reel.svelte';
@@ -18,6 +25,13 @@
 	const labs = getLabs();
 	const mobile = new MediaQuery('max-width: 899px', false);
 	let hasWidgets = $derived(Boolean(presence.avatar || labs.ready));
+
+	const links = [
+		{ label: 'GitHub', href: 'https://github.com/mufarodev', icon: GithubIcon },
+		{ label: 'Twitter', href: 'https://x.com/mufaro_dev', icon: TwitterIcon },
+		{ label: 'Discord', href: 'https://discord.com/users/769702535124090904', icon: DiscordIcon },
+		{ label: 'contact@mufaro.dev', href: 'mailto:contact@mufaro.dev', icon: Mail01Icon }
+	];
 
 	const projects = [
 		{
@@ -394,27 +408,28 @@
 		</div>
 
 		<section class="intro">
-			<p class="rise" style="--d: 160ms; --y: 10px">
-				I'm an 18-year-old from Poland, and I like building software that is
-				<mark>clean</mark>, <mark>quick</mark>, and <mark>beautiful</mark>.
+			<p class="lead rise" style="--d: 150ms; --y: 10px">
+				I'm 18 and from Poland. I love making software and do a bit of design.
 			</p>
-			<p class="rise" style="--d: 230ms; --y: 10px">
-				My philosophy is pretty simple: make it work, make it fast, care about the user and don't
-				make it annoying.
+			<p class="rise" style="--d: 210ms; --y: 8px">
+				In my free time I play games, mostly competitive ones, with the occasional singleplayer
+				banger (I love Minecraft tech modpacks). I enjoy all sorts of music, but house, techno,
+				j-pop and rap suit me best.
 			</p>
-			<p class="rise" style="--d: 290ms; --y: 8px">
-				Outside of that I reverse engineer, play games, watch anime, and explore whatever new thing
-				catches my eye.
-			</p>
-			<p class="rise" style="--d: 340ms; --y: 8px">
-				Find me on
-				<a href="https://github.com/mufarodev" target="_blank" rel="noopener noreferrer">GitHub</a>,
-				<a href="https://x.com/mufaro_dev" target="_blank" rel="noopener noreferrer">Twitter</a>,
-				<a href="https://discord.com/users/769702535124090904" target="_blank" rel="noopener noreferrer"
-					>Discord</a
-				>, or at
-				<a href="mailto:contact@mufaro.dev">contact@mufaro.dev</a>.
-			</p>
+			<ul class="links rise" style="--d: 270ms; --y: 8px">
+				{#each links as link (link.href)}
+					<li>
+						<a
+							href={link.href}
+							target={link.href.startsWith('mailto:') ? undefined : '_blank'}
+							rel="external noopener noreferrer"
+						>
+							<HugeiconsIcon icon={link.icon} size={16} strokeWidth={1.75} />
+							<span>{link.label}</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
 		</section>
 
 		{#if mobile.current && hasWidgets}
@@ -451,7 +466,7 @@
 									<img src={project.image} alt="" loading="lazy" decoding="async" />
 									<span class="caption">
 										<span class="host">{project.href.replace(/^https?:\/\//, '')}</span>
-										<span>↗</span>
+										<HugeiconsIcon icon={ArrowUpRight01Icon} size={14} />
 									</span>
 								</span>
 								<svg class="sticker" viewBox="0 0 7 7" shape-rendering="crispEdges">
@@ -486,7 +501,7 @@
 						<span class="host">
 							<SwapText text={projects[activeProject].href.replace(/^https?:\/\//, '')} />
 						</span>
-						<span>↗</span>
+						<HugeiconsIcon icon={ArrowUpRight01Icon} size={14} />
 					</span>
 				</span>
 				<svg
@@ -630,11 +645,12 @@
 		position: relative;
 		display: flex;
 		flex-direction: column;
-		gap: clamp(36px, 5vh, 48px);
+		justify-content: center;
+		gap: clamp(32px, 4.5vh, 44px);
 		width: 100%;
 		max-width: 720px;
 		margin-inline: auto;
-		padding: clamp(32px, 7vh, 80px) clamp(24px, 5vw, 72px) 40px;
+		padding: clamp(32px, 5vh, 56px) clamp(24px, 5vw, 72px);
 	}
 
 	.greeting {
@@ -707,44 +723,54 @@
 	.intro {
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
-		font-size: 17px;
-		line-height: 1.6;
+		gap: 14px;
+		margin-top: -12px;
+		font-size: 16.5px;
+		line-height: 1.65;
 		color: var(--dim);
 		text-wrap: pretty;
 	}
-	.intro mark {
-		display: inline-block;
-		padding: 1px 7px;
-		border-radius: 5px;
-		background: rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.14);
-		box-shadow: inset 0 0 0 1px rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.24);
-		color: var(--accent);
-		transition:
-			color 1.5s ease,
-			background-color 220ms ease,
-			box-shadow 220ms ease,
-			transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+	.intro .lead {
+		color: rgb(242 238 234 / 0.88);
 	}
-	.intro mark:hover {
-		background: rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.22);
-		box-shadow:
-			inset 0 0 0 1px rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.45),
-			0 0 12px rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.22);
-		transform: translateY(-1px) scale(1.03);
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 20px;
+		margin-top: 6px;
+		font-size: 15px;
 	}
-	.intro a {
+	.links a {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		line-height: 1;
 		color: var(--text);
-		text-decoration: underline;
-		text-decoration-color: var(--faint);
-		text-underline-offset: 4px;
 		transition:
-			text-decoration-color 150ms ease,
+			opacity 160ms ease,
 			text-shadow 180ms ease;
 	}
-	.intro a:hover {
-		text-decoration-color: var(--accent);
-		text-shadow: 0 0 10px rgb(var(--accent-r), var(--accent-g), var(--accent-b), 0.4);
+	.links a :global(svg) {
+		flex-shrink: 0;
+		color: var(--dim);
+		transition: color 180ms ease;
+	}
+	@media (min-width: 560px) {
+		.links li:last-child {
+			margin-left: auto;
+		}
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.links:hover a:not(:hover) {
+			opacity: 0.45;
+		}
+		.links a:hover {
+			text-shadow: 0 0 12px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.35);
+		}
+		.links a:hover :global(svg) {
+			color: var(--accent);
+		}
 	}
 
 	.widgets h2 {
@@ -897,6 +923,7 @@
 	}
 	.caption {
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
 		padding: 5px 3px 6px;
@@ -904,6 +931,9 @@
 		font-weight: 600;
 		line-height: 1.2;
 		color: #3a2238;
+	}
+	.caption :global(svg) {
+		flex-shrink: 0;
 	}
 	.host {
 		overflow: hidden;
@@ -1206,7 +1236,9 @@
 			min-height: 0;
 		}
 		main {
+			justify-content: flex-start;
 			padding-top: 24px;
+			padding-bottom: 40px;
 		}
 	}
 
@@ -1224,7 +1256,8 @@
 		}
 		.greet-star,
 		.foot-star,
-		.intro mark,
+		.links a,
+		.links a :global(svg),
 		.icon,
 		.set a,
 		.set > img {
