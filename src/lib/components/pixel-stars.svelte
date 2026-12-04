@@ -4,11 +4,25 @@
 	const CELL = 3;
 	const TILE = 42;
 	const COLORS = ['255 244 201', '246 184 214', '201 186 246', '184 226 246'];
+	const PALETTE = COLORS.map((rgb) => ({
+		idle: `rgb(${rgb} / 0.14)`,
+		arm1: `rgb(${rgb} / 0.24)`,
+		arm2: `rgb(${rgb} / 0.1)`
+	}));
+	const CORE_ACTIVE = 'rgb(255 255 255 / 0.4)';
 	const TWINKLE = [0, 1, 1, 2, 2, 2, 1, 0];
 	const FRAME = 200;
-	const REST = [8000, 24000];
+	const REST_MIN = 8000;
+	const REST_SPAN = 16000;
 
-	type Star = { key: string; x: number; y: number; color: string; next: number };
+	type Star = {
+		key: string;
+		x: number;
+		y: number;
+		palette: (typeof PALETTE)[number];
+		next: number;
+		arms: number;
+	};
 
 	function tileHash(tx: number, ty: number) {
 		let h = Math.imul(tx + 17, 374761393) ^ Math.imul(ty + 31, 668265263);
@@ -21,11 +35,30 @@
 	onMount(() => {
 		const context = canvas.getContext('2d')!;
 		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		const wait = () => REST[0] + Math.random() * (REST[1] - REST[0]);
+		const wait = () => REST_MIN + Math.random() * REST_SPAN;
 		const schedule: Record<string, number> = Object.create(null);
 		let stars: Star[] = [];
-		let frame = 0;
-		let last = 0;
+		let timer = 0;
+
+		function drawStar(star: Star, arms: number) {
+			context.clearRect(star.x - 2, star.y - 2, 5, 5);
+			context.fillStyle = arms ? CORE_ACTIVE : star.palette.idle;
+			context.fillRect(star.x, star.y, 1, 1);
+			if (arms >= 1) {
+				context.fillStyle = star.palette.arm1;
+				context.fillRect(star.x + 1, star.y, 1, 1);
+				context.fillRect(star.x - 1, star.y, 1, 1);
+				context.fillRect(star.x, star.y + 1, 1, 1);
+				context.fillRect(star.x, star.y - 1, 1, 1);
+			}
+			if (arms >= 2) {
+				context.fillStyle = star.palette.arm2;
+				context.fillRect(star.x + 2, star.y, 1, 1);
+				context.fillRect(star.x - 2, star.y, 1, 1);
+				context.fillRect(star.x, star.y + 2, 1, 1);
+				context.fillRect(star.x, star.y - 2, 1, 1);
+			}
+		}
 
 		function layout() {
 			const { width, height } = canvas.getBoundingClientRect();
@@ -47,60 +80,76 @@
 					const key = `${tx},${ty}`;
 					let next = schedule[key];
 					if (next === undefined) {
-						next = now + (((h >>> 16) & 0xffff) / 0xffff) * REST[1];
+						next = now + (((h >>> 16) & 0xffff) / 0xffff) * (REST_MIN + REST_SPAN);
 						schedule[key] = next;
 					}
 					const pick = (h >>> 24) % 20;
-					const color = COLORS[pick < 11 ? 0 : 1 + (pick % 3)];
-					nextStars.push({ key, x, y, color, next });
+					const palette = PALETTE[pick < 11 ? 0 : 1 + (pick % 3)];
+					nextStars.push({ key, x, y, palette, next, arms: -1 });
 				}
 			}
 			stars = nextStars;
 			return true;
 		}
 
-		function plot(x: number, y: number, color: string, alpha: number) {
-			context.fillStyle = `rgb(${color} / ${alpha})`;
-			context.fillRect(x, y, 1, 1);
-		}
-
-		function draw(now: number) {
-			context.clearRect(0, 0, canvas.width, canvas.height);
+		function update(force = false) {
+			clearTimeout(timer);
+			timer = 0;
+			const now = performance.now();
+			let soonest = Infinity;
 			for (const star of stars) {
-				const step = Math.floor((now - star.next) / FRAME);
-				if (step >= TWINKLE.length) {
-					star.next = now + wait();
-					schedule[star.key] = star.next;
+				let arms: number;
+				if (still) {
+					arms = star.next % 5 < 1 ? 2 : 0;
+				} else {
+					const elapsed = now - star.next;
+					if (elapsed < 0) {
+						arms = 0;
+						if (star.next < soonest) soonest = star.next;
+					} else {
+						const step = Math.floor(elapsed / FRAME);
+						if (step >= TWINKLE.length) {
+							star.next = now + wait();
+							schedule[star.key] = star.next;
+							arms = 0;
+							if (star.next < soonest) soonest = star.next;
+						} else {
+							arms = TWINKLE[step];
+							const nextTick = star.next + (step + 1) * FRAME;
+							if (nextTick < soonest) soonest = nextTick;
+						}
+					}
 				}
-				const arms = still ? (star.next % 5 < 1 ? 2 : 0) : (TWINKLE[step] ?? 0);
-				plot(star.x, star.y, arms ? '255 255 255' : star.color, arms ? 0.4 : 0.14);
-				for (let k = 1; k <= arms; k++) {
-					const alpha = k === 1 ? 0.24 : 0.1;
-					plot(star.x + k, star.y, star.color, alpha);
-					plot(star.x - k, star.y, star.color, alpha);
-					plot(star.x, star.y + k, star.color, alpha);
-					plot(star.x, star.y - k, star.color, alpha);
+				if (force || arms !== star.arms) {
+					star.arms = arms;
+					drawStar(star, arms);
 				}
+			}
+			if (!still && !document.hidden && soonest < Infinity) {
+				timer = window.setTimeout(() => update(false), Math.max(16, Math.ceil(soonest - now)));
 			}
 		}
 
-		function tick(now: number) {
-			frame = requestAnimationFrame(tick);
-			if (now - last < FRAME) return;
-			last = now;
-			draw(now);
+		function refresh() {
+			if (layout()) update(true);
 		}
 
-		function refresh() {
-			if (layout()) draw(performance.now());
+		function onVisibility() {
+			if (document.hidden) {
+				clearTimeout(timer);
+				timer = 0;
+			} else {
+				update(false);
+			}
 		}
 
 		refresh();
-		if (!still) frame = requestAnimationFrame(tick);
 		addEventListener('resize', refresh);
+		document.addEventListener('visibilitychange', onVisibility);
 		return () => {
-			cancelAnimationFrame(frame);
+			clearTimeout(timer);
 			removeEventListener('resize', refresh);
+			document.removeEventListener('visibilitychange', onVisibility);
 		};
 	});
 </script>

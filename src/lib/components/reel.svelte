@@ -3,7 +3,6 @@
 
 	let { value }: { value: string } = $props();
 
-	const uid = $props.id();
 	const CELLS = Array.from({ length: 30 }, (_, n) => n % 10);
 	const isDigit = (c: string) => c >= '0' && c <= '9';
 	const toDigit = (c: string) => (isDigit(c) ? +c : 0);
@@ -70,17 +69,6 @@
 
 <span class="reel" class:is-intro={intro}>
 	<span class="sr-only">{value}</span>
-	<svg class="defs" aria-hidden="true">
-		<filter id="{uid}-3" x="0%" width="100%" y="-20%" height="140%">
-			<feGaussianBlur stdDeviation="0 3" />
-		</filter>
-		<filter id="{uid}-2" x="0%" width="100%" y="-20%" height="140%">
-			<feGaussianBlur stdDeviation="0 1.4" />
-		</filter>
-		<filter id="{uid}-1" x="0%" width="100%" y="-20%" height="140%">
-			<feGaussianBlur stdDeviation="0 0.55" />
-		</filter>
-	</svg>
 	{#each chars as c, i (i)}
 		{#if isDigit(c)}
 			<span class="col" aria-hidden="true">
@@ -91,9 +79,6 @@
 					style:translate="0 calc({pos[i] ?? toDigit(c) + 10} * -1 * var(--cell))"
 					style:--i={i}
 					style:--from={toDigit(c)}
-					style:--b3="url(#{uid}-3)"
-					style:--b2="url(#{uid}-2)"
-					style:--b1="url(#{uid}-1)"
 					ontransitionend={() => recenter(i)}
 					onanimationend={() => {
 						if (intro && i === lastDigit) intro = false;
@@ -125,11 +110,6 @@
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
-	}
-	.defs {
-		position: absolute;
-		width: 0;
-		height: 0;
 	}
 	.col {
 		height: var(--cell);
@@ -171,14 +151,14 @@
 		animation: blur-low 420ms calc(var(--i) * 35ms) backwards;
 	}
 	@keyframes blur-high {
-		0% { filter: var(--b3); }
-		32% { filter: var(--b2); }
-		60% { filter: var(--b1); }
+		0% { filter: url(#reel-b3); }
+		32% { filter: url(#reel-b2); }
+		60% { filter: url(#reel-b1); }
 		82%, 100% { filter: none; }
 	}
 	@keyframes blur-low {
-		0% { filter: var(--b2); }
-		42% { filter: var(--b1); }
+		0% { filter: url(#reel-b2); }
+		42% { filter: url(#reel-b1); }
 		75%, 100% { filter: none; }
 	}
 

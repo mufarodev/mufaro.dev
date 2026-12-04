@@ -1,5 +1,18 @@
 // Distortion profile adapted from glimm's GlimmScope (MIT, https://glimm.dev).
 
+export const HERO_OVERLAY = Symbol('hero-overlay');
+
+export type HeroOverlay = {
+	readonly active: boolean;
+	readonly warping: boolean;
+	readonly canvas: HTMLCanvasElement | null;
+	position: (
+		target: Element,
+		padX?: number,
+		padY?: number
+	) => { width: number; height: number } | null;
+};
+
 export type CardClip = {
 	x: number;
 	y: number;
@@ -15,7 +28,8 @@ export type Warp = {
 		scale: number,
 		origin: [number, number],
 		reach: number,
-		card?: CardClip | null
+		card?: CardClip | null,
+		dpr?: number
 	) => void;
 	upload: (element: Element) => void;
 	clear: () => void;
@@ -35,10 +49,14 @@ type ElementGL = WebGL2RenderingContext & {
 	) => void;
 };
 
+let htmlInCanvasSupport: boolean | null = null;
+
 export function supportsHtmlInCanvas() {
+	if (htmlInCanvasSupport !== null) return htmlInCanvasSupport;
 	const canvas = document.createElement('canvas');
 	canvas.setAttribute('content', 'drawable');
-	return (canvas as HTMLCanvasElement & { content?: string }).content === 'drawable';
+	htmlInCanvasSupport = (canvas as HTMLCanvasElement & { content?: string }).content === 'drawable';
+	return htmlInCanvasSupport;
 }
 
 const VS = `#version 300 es
@@ -55,6 +73,23 @@ out vec4 color;
 const vec2 FOCUS = vec2(0.52, 0.5);
 const vec3 BACKDROP = vec3(5.0, 5.0, 8.0) / 255.0;
 const float PUSH = 10.0, BLUR = 6.0, SPLIT = 1.6, SKEW = 0.325;
+const vec2 DISK[15] = vec2[15](
+	vec2(-0.1843, 0.1689),
+	vec2(0.0309, -0.3522),
+	vec2(0.2635, 0.3436),
+	vec2(-0.4924, -0.0871),
+	vec2(0.4717, -0.3000),
+	vec2(-0.1590, 0.5914),
+	vec2(-0.3049, -0.5870),
+	vec2(0.6642, 0.2425),
+	vec2(-0.6933, 0.2862),
+	vec2(0.3351, -0.7161),
+	vec2(0.2482, 0.7911),
+	vec2(-0.7493, -0.4342),
+	vec2(0.8804, -0.1936),
+	vec2(-0.5379, 0.7653),
+	vec2(-0.1245, -0.9602)
+);
 
 vec2 box;
 vec4 page(vec2 css, float lod) {
@@ -75,17 +110,20 @@ vec4 soft(vec2 css, float r) {
 	if (r < 0.4) return page(css, 0.0);
 	float lod = max(0.0, log2(r * uDpr / 5.0));
 	vec4 acc = page(css, lod);
-	for (int i = 1; i < 16; i++) {
-		float fi = float(i);
-		float a = fi * 2.39996;
-		acc += page(css + vec2(cos(a), sin(a)) * sqrt(fi / 16.0) * r, lod);
+	for (int i = 0; i < 15; i++) {
+		acc += page(css + DISK[i] * r, lod);
 	}
-	return acc / 16.0;
+	return acc * 0.0625;
 }
 
 void main() {
 	box = uRes / uDpr;
 	vec2 css = gl_FragCoord.xy / uDpr;
+	if (uRing < 0.001) {
+		vec4 col = page(css, 0.0);
+		color = uArt > 0.5 ? vec4(col.rgb, 1.0) : vec4(min(col.rgb, vec3(col.a)), col.a);
+		return;
+	}
 	vec2 topLeft = vec2(css.x, box.y - css.y);
 
 	float u;
@@ -98,6 +136,11 @@ void main() {
 		vec2 q = abs(pCard) - (halfSize - uRadius);
 		float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
 		strength *= smoothstep(-0.5, -10.0, sdf);
+		if (strength < 0.001) {
+			vec4 col = page(css, 0.0);
+			color = vec4(min(col.rgb, vec3(col.a)), col.a);
+			return;
+		}
 		float cardT = (pCard.x + pCard.y * SKEW) / max(uCard.z, 1.0) + 0.5;
 		u = (cardT - uPos) / 0.13;
 		dir = normalize(vec2(1.0, -SKEW));
@@ -106,6 +149,12 @@ void main() {
 		float axis = length(away);
 		dir = away / max(axis, 1.0) * vec2(1.0, -1.0);
 		u = (axis - uPos * uReach) / (0.14 * uReach);
+	}
+
+	if (u > 4.0 || u < -10.5) {
+		vec4 col = page(css, 0.0);
+		color = uArt > 0.5 ? vec4(col.rgb, 1.0) : vec4(min(col.rgb, vec3(col.a)), col.a);
+		return;
 	}
 
 	float crest = exp(-u * u);
@@ -172,11 +221,17 @@ export function createWarp(canvas: HTMLCanvasElement, image?: HTMLImageElement):
 	};
 	const texture = gl.createTexture();
 	gl.bindTexture(gl.TEXTURE_2D, texture);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+	let mipFilter = Boolean(image);
+	gl.texParameteri(
+		gl.TEXTURE_2D,
+		gl.TEXTURE_MIN_FILTER,
+		mipFilter ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR
+	);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	gl.uniform1f(loc.art, image ? 1 : 0);
+	gl.clearColor(0, 0, 0, 0);
 	if (image) {
 		gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
 		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
@@ -186,7 +241,10 @@ export function createWarp(canvas: HTMLCanvasElement, image?: HTMLImageElement):
 
 	let width = 0;
 	let height = 0;
+	let vpW = 0;
+	let vpH = 0;
 	let pad = 0;
+	let padReady = false;
 	let mipsStale = true;
 	const allocate = (w: number, h: number) => {
 		if (w === width && h === height) return false;
@@ -197,10 +255,14 @@ export function createWarp(canvas: HTMLCanvasElement, image?: HTMLImageElement):
 	};
 
 	return {
-		draw(pos, ring, scale, origin, reach, card) {
-			gl.viewport(0, 0, canvas.width, canvas.height);
-			gl.uniform2f(loc.res, canvas.width, canvas.height);
-			gl.uniform1f(loc.dpr, canvas.width / Math.max(1, canvas.clientWidth));
+		draw(pos, ring, scale, origin, reach, card, dpr) {
+			if (vpW !== canvas.width || vpH !== canvas.height) {
+				vpW = canvas.width;
+				vpH = canvas.height;
+				gl.viewport(0, 0, vpW, vpH);
+				gl.uniform2f(loc.res, vpW, vpH);
+			}
+			gl.uniform1f(loc.dpr, dpr ?? vpW / Math.max(1, canvas.clientWidth));
 			gl.uniform2f(loc.origin, origin[0], origin[1]);
 			gl.uniform1f(loc.reach, Math.max(1, reach));
 			gl.uniform1f(loc.pos, pos);
@@ -213,12 +275,21 @@ export function createWarp(canvas: HTMLCanvasElement, image?: HTMLImageElement):
 			} else {
 				gl.uniform1f(loc.cardMode, 0);
 			}
-			if (!image && ring > 0 && mipsStale) {
-				gl.generateMipmap(gl.TEXTURE_2D);
-				mipsStale = false;
+			if (!image) {
+				const wantMips = ring > 0.001;
+				if (wantMips && mipsStale) {
+					gl.generateMipmap(gl.TEXTURE_2D);
+					mipsStale = false;
+				}
+				if (wantMips !== mipFilter) {
+					mipFilter = wantMips;
+					gl.texParameteri(
+						gl.TEXTURE_2D,
+						gl.TEXTURE_MIN_FILTER,
+						mipFilter ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR
+					);
+				}
 			}
-			gl.clearColor(0, 0, 0, 0);
-			gl.clear(gl.COLOR_BUFFER_BIT);
 			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		},
 		upload(element) {
@@ -229,19 +300,22 @@ export function createWarp(canvas: HTMLCanvasElement, image?: HTMLImageElement):
 			const w = Math.ceil(size.width) + pad;
 			const h = Math.ceil(size.height) + pad;
 			if (!w || !h) return;
-			let resized = allocate(w, h);
-			while (gl.getError());
-			gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, element);
-			if (gl.getError() === gl.INVALID_VALUE && pad < 2) {
-				pad++;
-				resized = allocate(width + 1, height + 1);
+			const resized = allocate(w, h);
+			if (resized || !padReady) {
+				while (gl.getError());
+				gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, element);
+				if (gl.getError() === gl.INVALID_VALUE && pad < 2) {
+					pad++;
+					allocate(width + 1, height + 1);
+					gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, element);
+				}
+				padReady = true;
+			} else {
 				gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, element);
 			}
-			mipsStale = !resized;
-			if (resized) gl.generateMipmap(gl.TEXTURE_2D);
+			mipsStale = true;
 		},
 		clear() {
-			gl.clearColor(0, 0, 0, 0);
 			gl.clear(gl.COLOR_BUFFER_BIT);
 		},
 		destroy() {

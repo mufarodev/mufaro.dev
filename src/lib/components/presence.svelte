@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { ease } from '$lib/band';
+	import { getContext, untrack } from 'svelte';
+	import { cubicBezier, ease } from '$lib/band';
+	import { HERO_OVERLAY, type HeroOverlay } from '$lib/warp';
 	import { getLanyard } from '$lib/stores/lanyard.svelte';
 	import { formatDuration, getPlayback, statusLabels } from '$lib/presence';
 	import ActivityArtwork from './activity-artwork.svelte';
@@ -17,7 +18,9 @@
 		offline: '( -_-) zzZ'
 	};
 	const TICKS = 48;
-	const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+	const BAYER_THRESH = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
+		(v) => (v + 0.5) / 16
+	);
 	const PIXEL = 2;
 	const GLIMM_CELL = 3;
 	const GLIMM_DURATION = 1150;
@@ -30,6 +33,10 @@
 	];
 	const TWINKLE = [0, 1, 1, 2, 2, 2, 1, 0];
 	const SMOOTH = 150;
+	const PAD_X = 6;
+	const PAD_Y = 5;
+	const barSpring = cubicBezier(0.34, 1.56, 0.64, 1);
+	const overlay = getContext<HeroOverlay | undefined>(HERO_OVERLAY);
 
 	let activity = $derived(presence.activity);
 	let playback = $derived(activity?.music ? getPlayback(activity.timestamps, presence.now) : null);
@@ -45,12 +52,16 @@
 	let end = $derived(activity?.timestamps?.end);
 	let cardEl = $state<HTMLElement>();
 	let artworkEl = $state<HTMLElement>();
+	let entered = $state(false);
 	let ditherCanvas = $state<HTMLCanvasElement>();
 	let ditherCtx: CanvasRenderingContext2D | null = null;
 	let ditherImage: ImageData | null = null;
 	let ditherCells: Uint32Array | null = null;
+	let ditherGlow: Float32Array | null = null;
+	let ditherBase: Float32Array | null = null;
 	let glimmCanvas = $state<HTMLCanvasElement>();
 	let ticks = $state<HTMLElement>();
+	let ticksCanvas = $state<HTMLCanvasElement>();
 	let shown: number | undefined;
 	let wiping = false;
 
@@ -71,15 +82,31 @@
 			if (!ditherCtx) return 'empty' as const;
 			ditherImage = ditherCtx.createImageData(width, height);
 			ditherCells = new Uint32Array(ditherImage.data.buffer);
+			const total = width * height;
+			const glowArr = new Float32Array(total);
+			const baseArr = new Float32Array(total);
+			for (let y = 0; y < height; y++) {
+				const ny = y / height;
+				const row = y * width;
+				for (let x = 0; x < width; x++) {
+					const g = Math.max(0, 1 - Math.hypot((x / width) * 1.15, ny));
+					glowArr[row + x] = g;
+					baseArr[row + x] = g * g * 0.75;
+				}
+			}
+			ditherGlow = glowArr;
+			ditherBase = baseArr;
 			return 'resized' as const;
 		}
 		return 'same' as const;
 	}
 
 	function paintDither(wipe?: { pos: number; from: RGB; to: RGB }) {
-		if (!ditherCtx || !ditherImage || !ditherCells) return;
+		if (!ditherCtx || !ditherImage || !ditherCells || !ditherGlow || !ditherBase) return;
 		const { width, height } = ditherImage;
 		const cells = ditherCells;
+		const glowArr = ditherGlow;
+		const baseArr = ditherBase;
 		cells.fill(0);
 		const target = wipe?.to ?? presence.color;
 		const from = wipe?.from ?? target;
@@ -87,24 +114,24 @@
 		const oldWord = pack(from.r, from.g, from.b, 255);
 		const newWord = pack(target.r, target.g, target.b, 255);
 		for (let y = 0; y < height; y++) {
-			const ny = y / height;
-			const rowOffset = (y % 4) * 4;
-			const skewShift = (ny - 0.5) * skew;
+			const rowOffset = (y & 3) * 4;
+			const row = y * width;
+			const skewShift = (y / height - 0.5) * skew;
 			for (let x = 0; x < width; x++) {
-				const nx = x / width;
-				const glow = Math.max(0, 1 - Math.hypot(nx * 1.15, ny));
-				let density = glow * glow * 0.75;
+				const idx = row + x;
+				let density = baseArr[idx];
 				let word = newWord;
 				if (wipe) {
-					const axis = nx + skewShift;
+					const axis = x / width + skewShift;
 					const d = axis - wipe.pos;
 					if (d > -0.35 && d < 0.35) {
-						density += Math.exp(-d * d * 48) * 0.24 * Math.max(0.25, glow);
+						const glow = glowArr[idx];
+						density += Math.exp(-d * d * 48) * 0.24 * (glow > 0.25 ? glow : 0.25);
 					}
 					word = axis <= wipe.pos ? newWord : oldWord;
 				}
-				if (density <= (BAYER[rowOffset + (x % 4)] + 0.5) / 16) continue;
-				cells[y * width + x] = word;
+				if (density <= BAYER_THRESH[rowOffset + (x & 3)]) continue;
+				cells[idx] = word;
 			}
 		}
 		ditherCtx.putImageData(ditherImage, 0, 0);
@@ -258,7 +285,7 @@
 
 				for (let y = 0; y < height; y++) {
 					const ny = y / height;
-					const rowOffset = (y % 4) * 4;
+					const rowOffset = (y & 3) * 4;
 					const skewShift = (ny - 0.5) * skew;
 					const onYEdge = y === 0 || y === height - 1;
 					for (let x = 0; x < width; x++) {
@@ -270,7 +297,7 @@
 						const echo = 0.38 * Math.exp(-((d + 0.16) ** 2) * 100);
 						const edge = onYEdge || x === 0 || x === width - 1 ? 0.65 * Math.exp(-d * d * 60) : 0;
 						const band = (crest + echo + edge) * env * 0.95;
-						if (band <= (BAYER[rowOffset + (x % 4)] + 0.5) / 16) continue;
+						if (band <= BAYER_THRESH[rowOffset + (x & 3)]) continue;
 
 						const phase = axis * 1.35 + ny * 0.45 + time * 0.25;
 						const rr = 0.74 + 0.5 * Math.cos(6.28318 * (phase + 0.92));
@@ -330,39 +357,260 @@
 		};
 	});
 
+	let fromBars = new Float32Array(TICKS).fill(0.5);
+	let toBars = new Float32Array(TICKS).fill(0.5);
+	let curBars = new Float32Array(TICKS).fill(0.5);
+	let barsChangedAt = 0;
+	let barsInit = false;
+
+	$effect(() => {
+		const next = bars;
+		const now = performance.now();
+		if (!barsInit) {
+			barsInit = true;
+			for (let i = 0; i < TICKS; i++) {
+				fromBars[i] = toBars[i] = curBars[i] = next[i];
+			}
+			barsChangedAt = 0;
+		} else {
+			for (let i = 0; i < TICKS; i++) {
+				fromBars[i] = curBars[i];
+				toBars[i] = next[i];
+			}
+			barsChangedAt = now;
+		}
+	});
+
+	$effect(() => {
+		if (!presence.avatar || entered) return;
+		const id = window.setTimeout(() => (entered = true), 700);
+		return () => clearTimeout(id);
+	});
+
+	function drawPlayheadStar(
+		ctx: CanvasRenderingContext2D,
+		cx: number,
+		cy: number,
+		starFill: string,
+		ar: number,
+		ag: number,
+		ab: number
+	) {
+		const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 7.5);
+		grad.addColorStop(0, `rgb(${ar} ${ag} ${ab} / 0.55)`);
+		grad.addColorStop(1, `rgb(${ar} ${ag} ${ab} / 0)`);
+		ctx.fillStyle = grad;
+		ctx.fillRect(cx - 7.5, cy - 7.5, 15, 15);
+
+		const size = 9;
+		const u = size / 7;
+		const x0 = cx - size * 0.5;
+		const y0 = cy - size * 0.5;
+		ctx.fillStyle = starFill;
+		ctx.fillRect(x0 + 3 * u, y0, u, size);
+		ctx.fillRect(x0, y0 + 3 * u, size, u);
+		ctx.fillRect(x0 + 2 * u, y0 + 2 * u, 3 * u, 3 * u);
+		ctx.fillStyle = '#fff';
+		ctx.fillRect(x0 + 3 * u, y0 + 3 * u, u, u);
+	}
+
 	$effect(() => {
 		const el = ticks;
-		if (!el || start === undefined || end === undefined || end <= start) return;
-		const [from, to, bar] = [start, end, el];
+		const inlineCanvas = ticksCanvas;
+		if (!el || !inlineCanvas || start === undefined || end === undefined || end <= start) return;
+		const [from, to] = [start, end];
+		const inlineCtx = inlineCanvas.getContext('2d');
+		if (!inlineCtx) return;
 		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const goal = () => Math.min(1, Math.max(0, (Date.now() - from) / (to - from))) * TICKS;
+		let cssW = 0;
+		let cssH = 30;
+		let dpr = 1;
 		let frame = 0;
 		let timer = 0;
 		let last = performance.now();
+		let activeTarget: HTMLCanvasElement | null = null;
+		let overlayCtx: CanvasRenderingContext2D | null = null;
 		shown = untrack(() => shown) ?? (still ? goal() : 0);
+
+		function ensureSize(targetCanvas: HTMLCanvasElement, w: number, h: number, nextDpr: number) {
+			const bw = Math.max(1, Math.round((w + PAD_X * 2) * nextDpr));
+			const bh = Math.max(1, Math.round((h + PAD_Y * 2) * nextDpr));
+			if (targetCanvas.width !== bw || targetCanvas.height !== bh) {
+				targetCanvas.width = bw;
+				targetCanvas.height = bh;
+			}
+		}
+
+		function syncLayout() {
+			const w = el!.clientWidth;
+			const h = el!.clientHeight || 30;
+			const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+			cssW = w;
+			cssH = h;
+			dpr = nextDpr;
+			ensureSize(inlineCanvas!, w, h, nextDpr);
+			if (overlay?.active && overlay.canvas) {
+				overlay.position(el!, PAD_X, PAD_Y);
+				ensureSize(overlay.canvas, w, h, nextDpr);
+			}
+		}
 
 		function paint(time: number) {
 			const dt = Math.min(time - last, 64);
 			last = time;
-			shown = still ? goal() : shown! + (goal() - shown!) * (1 - Math.exp(-dt / SMOOTH));
-			const lead = Math.min(TICKS - 1, Math.max(0, shown - 0.5));
-			bar.style.setProperty('--p', shown.toFixed(3));
-			bar.style.setProperty('--x', `${(lead / (TICKS - 1)) * 100}%`);
-			bar.style.setProperty('--t', still ? '0' : (time / 1000).toFixed(2));
+			const target = goal();
+			const springing = !still && barsChangedAt > 0 && time - barsChangedAt < 600 + TICKS * 12;
+
+			shown = still ? target : shown! + (target - shown!) * (1 - Math.exp(-dt / SMOOTH));
+			const p = shown;
+			if (!cssW) return;
+
+			const useOverlay = Boolean(overlay?.active && !overlay.warping && overlay.canvas);
+			const targetCanvas = useOverlay ? overlay!.canvas! : inlineCanvas!;
+
+			if (targetCanvas !== activeTarget) {
+				if (useOverlay) {
+					overlay!.position(el!, PAD_X, PAD_Y);
+					ensureSize(targetCanvas, cssW, cssH, dpr);
+					overlayCtx ??= targetCanvas.getContext('2d');
+				}
+				if (activeTarget) {
+					const prevCtx = activeTarget === inlineCanvas ? inlineCtx : overlayCtx;
+					prevCtx?.setTransform(1, 0, 0, 1, 0, 0);
+					prevCtx?.clearRect(0, 0, activeTarget.width, activeTarget.height);
+				}
+				activeTarget = targetCanvas;
+			}
+
+			const ctx = useOverlay ? (overlayCtx ??= targetCanvas.getContext('2d')) : inlineCtx;
+			if (!ctx) return;
+
+			const { r: ar, g: ag, b: ab } = untrack(() => presence.color);
+			const gr = Math.round(ar * 0.55 + 255 * 0.45);
+			const gg = Math.round(ag * 0.55 + 255 * 0.45);
+			const gb = Math.round(ab * 0.55 + 255 * 0.45);
+			const sr = Math.round(ar * 0.88 + 255 * 0.12);
+			const sg = Math.round(ag * 0.88 + 255 * 0.12);
+			const sb = Math.round(ab * 0.88 + 255 * 0.12);
+			const litStyle = `rgb(${gr} ${gg} ${gb})`;
+			const starStyle = `rgb(${sr} ${sg} ${sb})`;
+			const dimStyle = 'rgb(245 245 247 / 0.3)';
+			const haloOuter = `rgb(${ar} ${ag} ${ab} / 0.14)`;
+			const haloInner = `rgb(${ar} ${ag} ${ab} / 0.24)`;
+			const tSec = still ? 0 : time / 1000;
+			const span = Math.max(1, cssW - 2);
+			const midY = PAD_Y + cssH * 0.5;
+
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, cssW + PAD_X * 2, cssH + PAD_Y * 2);
+
+			for (let i = 0; i < TICKS; i++) {
+				let bh = toBars[i];
+				if (springing) {
+					const u = (time - barsChangedAt - i * 12) / 600;
+					if (u <= 0) bh = fromBars[i];
+					else if (u < 1) bh = fromBars[i] + (toBars[i] - fromBars[i]) * barSpring(u);
+				}
+				curBars[i] = bh;
+
+				const on = p <= i ? 0 : p >= i + 1 ? 1 : p - i;
+				const dist = Math.abs(i - p + 0.5);
+				const near = dist < 5.5 ? 1 - dist / 5.5 : 0;
+				const wave = still || near === 0 ? 0 : (0.5 + 0.5 * Math.sin(tSec * 3.4 + i * 0.9)) * 7;
+				const h = 2 + on * bh * 16 + near * wave;
+				const x = PAD_X + (i / (TICKS - 1)) * span;
+				const y = midY - h * 0.5;
+
+				if (on >= 1) {
+					ctx.fillStyle = haloOuter;
+					ctx.fillRect(x - 2, y - 3, 6, h + 6);
+					ctx.fillStyle = haloInner;
+					ctx.fillRect(x - 1, y - 1, 4, h + 2);
+					ctx.fillStyle = litStyle;
+				} else if (on > 0.05) {
+					ctx.fillStyle = `rgb(${ar} ${ag} ${ab} / ${(on * 0.14).toFixed(3)})`;
+					ctx.fillRect(x - 2, y - 3, 6, h + 6);
+					ctx.fillStyle = `rgb(${ar} ${ag} ${ab} / ${(on * 0.24).toFixed(3)})`;
+					ctx.fillRect(x - 1, y - 1, 4, h + 2);
+					const cr = Math.round(245 + (gr - 245) * on);
+					const cg = Math.round(245 + (gg - 245) * on);
+					const cb = Math.round(247 + (gb - 247) * on);
+					ctx.fillStyle = `rgb(${cr} ${cg} ${cb} / ${(0.3 + 0.7 * on).toFixed(3)})`;
+				} else {
+					ctx.fillStyle = dimStyle;
+				}
+				ctx.fillRect(x, y, 2, h);
+			}
+
+			const lead = Math.min(TICKS - 1, Math.max(0, p - 0.5));
+			const leadX = PAD_X + (lead / (TICKS - 1)) * span + 1;
+			drawPlayheadStar(ctx, leadX, PAD_Y + 2.5, starStyle, ar, ag, ab);
+			drawPlayheadStar(ctx, leadX, PAD_Y + cssH - 2.5, starStyle, ar, ag, ab);
 		}
-		const tick = (time: number) => {
-			paint(time);
-			frame = requestAnimationFrame(tick);
-		};
-		if (still) {
-			paint(performance.now());
-			timer = window.setInterval(() => paint(performance.now()), 1000);
-		} else {
-			frame = requestAnimationFrame(tick);
-		}
-		return () => {
+
+		function stop() {
 			cancelAnimationFrame(frame);
 			clearInterval(timer);
+			frame = 0;
+			timer = 0;
+		}
+
+		function tick(time: number) {
+			frame = 0;
+			if (document.hidden) return;
+			paint(time);
+			frame = requestAnimationFrame(tick);
+		}
+
+		function startLoop() {
+			if (document.hidden) return;
+			if (still) {
+				paint(performance.now());
+				if (!timer) timer = window.setInterval(() => !document.hidden && paint(performance.now()), 1000);
+			} else if (!frame) {
+				last = performance.now();
+				frame = requestAnimationFrame(tick);
+			}
+		}
+
+		const onVisibility = () => {
+			stop();
+			if (!document.hidden) {
+				last = performance.now();
+				syncLayout();
+				paint(last);
+				startLoop();
+			}
+		};
+
+		const onLayout = () => {
+			syncLayout();
+			paint(performance.now());
+		};
+
+		const observer = new ResizeObserver(onLayout);
+		observer.observe(el);
+		const slot = el.closest('.presence-slot');
+		if (slot) observer.observe(slot);
+		window.addEventListener('resize', onLayout, { passive: true });
+		untrack(() => {
+			syncLayout();
+			paint(performance.now());
+			startLoop();
+		});
+		document.addEventListener('visibilitychange', onVisibility);
+
+		return () => {
+			observer.disconnect();
+			window.removeEventListener('resize', onLayout);
+			document.removeEventListener('visibilitychange', onVisibility);
+			stop();
+			if (overlay?.canvas) {
+				const octx = overlayCtx ?? overlay.canvas.getContext('2d');
+				octx?.setTransform(1, 0, 0, 1, 0, 0);
+				octx?.clearRect(0, 0, overlay.canvas.width, overlay.canvas.height);
+			}
 		};
 	});
 
@@ -390,6 +638,7 @@
 		this={activity?.href ? 'a' : 'div'}
 		bind:this={cardEl}
 		class="presence"
+		class:entered
 		class:is-avatar={!activity}
 		href={activity?.href ?? undefined}
 		target={activity?.href ? '_blank' : undefined}
@@ -431,13 +680,7 @@
 				>
 					<span class="cap"></span>
 					<span class="ticks" bind:this={ticks}>
-						{#each bars as height, i (i)}
-							<span class="tick" style:--h={height} style:--i={i}></span>
-						{/each}
-						<span class="playhead">
-							{@render star('mark')}
-							{@render star('mark')}
-						</span>
+						<canvas bind:this={ticksCanvas} class="ticks-canvas" aria-hidden="true"></canvas>
 					</span>
 					<span class="cap"></span>
 				</span>
@@ -504,18 +747,18 @@
 		padding: 14px 14px 4px;
 	}
 
-	.cover,
-	.copy > :global(*) {
+	.presence:not(.entered) .cover,
+	.presence:not(.entered) .copy > :global(*) {
 		animation: presence-in 450ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 	}
-	.cover {
+	.presence:not(.entered) .cover {
 		animation-name: presence-pop;
 		animation-delay: 60ms;
 	}
-	.copy > :global(:nth-child(1)) {
+	.presence:not(.entered) .copy > :global(:nth-child(1)) {
 		animation-delay: 110ms;
 	}
-	.copy > :global(:nth-child(2)) {
+	.presence:not(.entered) .copy > :global(:nth-child(2)) {
 		animation-delay: 160ms;
 	}
 	@keyframes presence-in {
@@ -602,7 +845,6 @@
 	}
 
 	.meter {
-		--glow: color-mix(in srgb, var(--presence-accent) 55%, #fff);
 		grid-column: 1 / -1;
 		display: flex;
 		align-items: center;
@@ -618,50 +860,17 @@
 		background: radial-gradient(circle, rgb(245 245 247 / 0.7) 1.5px, transparent 2px);
 	}
 	.ticks {
-		--p: 0;
-		--x: 0%;
-		--t: 0;
 		position: relative;
 		flex: 1;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
 		height: 100%;
 	}
-	@property --h {
-		syntax: '<number>';
-		inherits: false;
-		initial-value: 0.5;
-	}
-	.tick {
-		--on: clamp(0, var(--p) - var(--i), 1);
-		--near: max(0, 1 - abs(var(--i) - var(--p) + 0.5) / 5);
-		width: 2px;
-		height: calc(
-			2px + var(--on) * var(--h) * 16px + var(--near) * (0.5 + 0.5 * sin(var(--t) * 3 + var(--i) * 0.9)) *
-				6px
-		);
-		background: color-mix(in srgb, var(--glow) calc(var(--on) * 100%), rgb(245 245 247 / 0.3));
-		box-shadow: 0 0 calc(var(--on) * 6px)
-			color-mix(in srgb, var(--presence-accent) calc(var(--on) * 100%), transparent);
-		transition: --h 600ms cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--i) * 12ms);
-	}
-	.playhead {
+	.ticks-canvas {
 		position: absolute;
-		top: 0;
-		bottom: 0;
-		left: var(--x);
-		display: flex;
-		flex-direction: column;
-		justify-content: space-between;
-		translate: -50% 0;
-	}
-	.playhead :global(.mark) {
-		width: 9px;
-		height: 9px;
-		margin-block: -2px;
-		fill: color-mix(in srgb, var(--presence-accent) 88%, #fff);
-		filter: drop-shadow(0 0 4px var(--presence-accent));
+		inset: -5px -6px;
+		display: block;
+		width: calc(100% + 12px);
+		height: calc(100% + 10px);
+		pointer-events: none;
 	}
 
 	.caption {
@@ -703,10 +912,13 @@
 		width: 28px;
 		height: 28px;
 		fill: color-mix(in srgb, var(--presence-accent) 70%, #fff);
-		filter: drop-shadow(0 0 4px var(--presence-accent));
-		transition:
-			fill 400ms ease,
-			filter 400ms ease;
+		background: radial-gradient(
+			circle,
+			color-mix(in srgb, var(--presence-accent) 36%, transparent),
+			transparent 68%
+		);
+		border-radius: 50%;
+		transition: fill 400ms ease;
 	}
 
 	a.presence:focus-visible {
@@ -722,7 +934,6 @@
 		.status-dot::after {
 			animation: none;
 		}
-		.tick,
 		.status-dot,
 		.artwork {
 			transition: none;

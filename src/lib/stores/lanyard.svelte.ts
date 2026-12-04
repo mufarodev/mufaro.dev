@@ -5,6 +5,8 @@ import { extractDominantColor } from '$lib/utils';
 
 const PRESENCE = Symbol('discord-presence');
 const DEFAULT_COLOR = { r: 136, g: 153, b: 170 };
+const colorCache: Record<string, { r: number; g: number; b: number }> = Object.create(null);
+const colorCacheKeys: string[] = [];
 
 export function initLanyard() {
 	const lanyard = useLanyard({
@@ -16,8 +18,16 @@ export function initLanyard() {
 	const avatar = $derived(avatarUrl(lanyard.data?.discord_user));
 	let now = $state(Date.now());
 	let waiting = $state(true);
+	let visible = $state(true);
 	let color = $state(DEFAULT_COLOR);
 	const artwork = $derived(activity?.music ? activity.image : null);
+
+	$effect(() => {
+		const update = () => (visible = !document.hidden);
+		update();
+		document.addEventListener('visibilitychange', update);
+		return () => document.removeEventListener('visibilitychange', update);
+	});
 
 	$effect(() => {
 		if (lanyard.connected) {
@@ -29,7 +39,7 @@ export function initLanyard() {
 	});
 
 	$effect(() => {
-		if (!activity?.music || !getPlayback(activity.timestamps, Date.now())) return;
+		if (!visible || !activity?.music || !getPlayback(activity.timestamps, Date.now())) return;
 		const update = () => {
 			now = Date.now();
 		};
@@ -43,6 +53,11 @@ export function initLanyard() {
 			color = DEFAULT_COLOR;
 			return;
 		}
+		const cached = colorCache[artwork];
+		if (cached) {
+			color = cached;
+			return;
+		}
 		const controller = new AbortController();
 		fetch(artwork, { signal: controller.signal })
 			.then((response) => {
@@ -51,7 +66,14 @@ export function initLanyard() {
 			})
 			.then(extractDominantColor)
 			.then((extracted) => {
-				if (!controller.signal.aborted) color = extracted;
+				const rgb = { r: extracted.r, g: extracted.g, b: extracted.b };
+				colorCache[artwork] = rgb;
+				colorCacheKeys.push(artwork);
+				if (colorCacheKeys.length > 32) {
+					const oldest = colorCacheKeys.shift();
+					if (oldest) delete colorCache[oldest];
+				}
+				if (!controller.signal.aborted) color = rgb;
 			})
 			.catch(() => {
 				if (!controller.signal.aborted) color = DEFAULT_COLOR;

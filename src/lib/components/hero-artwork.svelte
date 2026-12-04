@@ -3,9 +3,16 @@
 </script>
 
 <script lang="ts">
-	import { onMount, untrack, type Snippet } from 'svelte';
-	import { createBand, ease, onArt, SPECTRUM, type Band } from '$lib/band';
-	import { createWarp, supportsHtmlInCanvas, type CardClip, type Warp } from '$lib/warp';
+	import { onMount, setContext, untrack, type Snippet } from 'svelte';
+	import { createBand, cubicBezier, ease, onArt, SPECTRUM, type Band } from '$lib/band';
+	import {
+		createWarp,
+		HERO_OVERLAY,
+		supportsHtmlInCanvas,
+		type CardClip,
+		type HeroOverlay,
+		type Warp
+	} from '$lib/warp';
 	import { getLanyard } from '$lib/stores/lanyard.svelte';
 
 	const CELL = 6;
@@ -42,6 +49,7 @@
 	const CARD_GLIMM_TAIL = 1750;
 	const CARD_REFRACT = 0.55;
 	const ART_IN = 1300;
+	const artEase = cubicBezier(0.23, 1, 0.32, 1);
 
 	function pack(r: number, g: number, b: number, a: number) {
 		return ((Math.round(a) << 24) | (b << 16) | (g << 8) | r) >>> 0;
@@ -91,12 +99,45 @@
 	let cover = $state<HTMLCanvasElement>();
 	let introBand = $state<HTMLCanvasElement>();
 	let warpCanvas = $state<HTMLCanvasElement>();
+	let overlayCanvas = $state<HTMLCanvasElement>();
 	let opening = $state(!hasOpened);
+	let cardWarping = $state(false);
+	let drawableActive = $state(false);
 	let art = $state<HTMLImageElement>();
 	let widgets = $state<HTMLDivElement>();
 
+	setContext<HeroOverlay>(HERO_OVERLAY, {
+		get active() {
+			return drawableActive;
+		},
+		get warping() {
+			return opening || cardWarping;
+		},
+		get canvas() {
+			return overlayCanvas ?? null;
+		},
+		position(target: Element, padX = 0, padY = 0) {
+			const canvas = overlayCanvas;
+			const host = canvas?.parentElement;
+			if (!canvas || !host) return null;
+			const hostBox = host.getBoundingClientRect();
+			const targetBox = target.getBoundingClientRect();
+			if (!targetBox.width || !targetBox.height) return null;
+			const x = targetBox.left - hostBox.left - padX;
+			const y = targetBox.top - hostBox.top - padY;
+			const width = targetBox.width + padX * 2;
+			const height = targetBox.height + padY * 2;
+			canvas.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+			canvas.style.width = `${width}px`;
+			canvas.style.height = `${height}px`;
+			return { width: targetBox.width, height: targetBox.height };
+		}
+	});
+
 	let warp: Warp | null = null;
 	let widgetWarp: Warp | null = null;
+	let widgetDpr = 1;
+	let widgetHeight = 0;
 	let repaintWidgets: (() => void) | null = null;
 	let current: {
 		pos: number;
@@ -106,28 +147,40 @@
 		card: CardClip | null;
 	} = { pos: 0, ring: 0, origin: [0, 0], reach: 1, card: null };
 	function drawWidgets() {
-		widgetWarp?.draw(current.pos, current.ring, 1, current.origin, current.reach, current.card);
+		widgetWarp?.draw(
+			current.pos,
+			current.ring,
+			1,
+			current.origin,
+			current.reach,
+			current.card,
+			widgetDpr
+		);
 	}
 
-	function bend(pos: number, ring: number, origin: [number, number], reach: number) {
+	function bend(
+		pos: number,
+		ring: number,
+		scale: number,
+		origin: [number, number],
+		reach: number,
+		heroHeight: number,
+		dpr: number
+	) {
 		if (!warpCanvas || !art) return;
-		const dpr = Math.min(window.devicePixelRatio || 1, 2);
-		const width = Math.round(warpCanvas.clientWidth * dpr);
-		const height = Math.round(warpCanvas.clientHeight * dpr);
-		if (warpCanvas.width !== width || warpCanvas.height !== height) {
-			warpCanvas.width = width;
-			warpCanvas.height = height;
-		}
 		warp ??= createWarp(warpCanvas, art);
-		warp?.draw(pos, ring, parseFloat(getComputedStyle(art).scale) || 1, origin, reach);
-		current = { pos, ring, origin, reach, card: null };
+		warp?.draw(pos, ring, scale, origin, reach, null, dpr);
+		const topOffset = Math.max(0, heroHeight - (widgetHeight || heroHeight));
+		current = { pos, ring, origin: [origin[0], origin[1] - topOffset], reach, card: null };
 		drawWidgets();
 	}
 
 	function settle() {
 		warp?.clear();
-		current = { ...current, ring: 0, card: null };
-		drawWidgets();
+		if (current.ring !== 0 || current.card !== null) {
+			current = { ...current, ring: 0, card: null };
+			drawWidgets();
+		}
 	}
 
 	onMount(() => {
@@ -145,7 +198,7 @@
 		};
 		canvas.setAttribute('content', 'drawable');
 		canvas.style.cssText =
-			'position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none';
+			'position:absolute;left:0;right:0;bottom:0;width:100%;height:min(100%,460px);display:block;z-index:1;pointer-events:none';
 		const layer = createWarp(canvas);
 		if (!layer) return;
 		element.replaceWith(canvas);
@@ -154,28 +207,38 @@
 		element.style.height = '100%';
 		canvas.append(element);
 		widgetWarp = layer;
+		drawableActive = true;
 		repaintWidgets = () => canvas.requestPaint?.();
 
+		const identity = new DOMMatrix();
 		let painted = false;
+		let needsResize = true;
 		const syncSize = () => {
+			if (!needsResize && canvas.width > 0 && canvas.height > 0) return true;
 			const dpr = Math.min(window.devicePixelRatio || 1, 2);
-			const w = Math.round(canvas.clientWidth * dpr);
-			const h = Math.round(canvas.clientHeight * dpr);
+			const cw = canvas.clientWidth;
+			const ch = canvas.clientHeight;
+			const w = Math.round(cw * dpr);
+			const h = Math.round(ch * dpr);
 			if (!w || !h) return false;
+			widgetHeight = ch;
+			widgetDpr = w / Math.max(1, cw);
 			if (canvas.width !== w || canvas.height !== h) {
 				canvas.width = w;
 				canvas.height = h;
 			}
+			needsResize = false;
+			canvas.updateElementGeometry?.(element, { canvasTransform: identity });
 			return true;
 		};
 		const onPaint = () => {
 			painted = true;
 			if (!syncSize()) return;
 			layer.upload(element);
-			canvas.updateElementGeometry?.(element, { canvasTransform: new DOMMatrix() });
 			drawWidgets();
 		};
 		const observer = new ResizeObserver(() => {
+			needsResize = true;
 			canvas.requestPaint?.();
 		});
 		let ticking = 0;
@@ -200,6 +263,7 @@
 			canvas.removeEventListener('paint', onPaint);
 			canvas.removeEventListener('webglcontextlost', revert);
 			widgetWarp = null;
+			drawableActive = false;
 			repaintWidgets = null;
 			element.removeAttribute('drawable');
 			element.style.width = element.style.height = '';
@@ -230,6 +294,12 @@
 			cancelAnimationFrame(frame);
 			band?.destroy();
 			band = null;
+			warp?.destroy();
+			warp = null;
+			if (current.ring !== 0 || current.card !== null) {
+				current = { ...current, ring: 0, card: null };
+				drawWidgets();
+			}
 			opening = false;
 		}
 
@@ -264,6 +334,19 @@
 				introBand.width = columns;
 				introBand.height = rows;
 				band = createBand(introBand, { radial: true, palette: () => SPECTRUM });
+			}
+			const heroDpr = Math.min(window.devicePixelRatio || 1, 2);
+			let heroW = 0;
+			let heroH = 0;
+			let heroHalf: [number, number] = [0, 0];
+			let heroReach = 1;
+			if (warpCanvas) {
+				heroW = warpCanvas.clientWidth;
+				heroH = warpCanvas.clientHeight;
+				warpCanvas.width = Math.round(heroW * heroDpr);
+				warpCanvas.height = Math.round(heroH * heroDpr);
+				heroHalf = [heroW / 2, heroH / 2];
+				heroReach = Math.hypot(heroHalf[0], heroHalf[1]);
 			}
 			hasOpened = true;
 			art?.animate([{ scale: 0.88 }, { scale: 1 }], {
@@ -320,11 +403,12 @@
 				const rise = Math.min(1, edge / 0.12);
 				band?.draw(edge - 0.05, rise * Math.min(1, (EDGE_END - edge) / 0.4), now / 1000);
 				const ring = onArt(edge) * rise;
-				if ((elapsed < ART_IN || ring > 0) && warpCanvas) {
-					const half: [number, number] = [warpCanvas.clientWidth / 2, warpCanvas.clientHeight / 2];
-					bend(edge - 0.05, ring, half, Math.hypot(...half));
+				if ((elapsed < ART_IN || ring > 0) && warpCanvas && heroW > 0) {
+					const scale = elapsed < ART_IN ? 0.88 + 0.12 * artEase(elapsed / ART_IN) : 1;
+					bend(edge - 0.05, ring, scale, heroHalf, heroReach, heroH, heroDpr);
+				} else {
+					settle();
 				}
-				else settle();
 
 				if ((elapsed >= DURATION && sparks.length === 0) || elapsed > 2.5 * DURATION) return finish();
 				frame = requestAnimationFrame(draw);
@@ -339,6 +423,8 @@
 
 		return () => {
 			cancelAnimationFrame(frame);
+			band?.destroy();
+			warp?.destroy();
 			motion.removeEventListener('change', finish);
 			window.removeEventListener('resize', finish);
 			document.removeEventListener('visibilitychange', finish);
@@ -382,14 +468,14 @@
 
 		const started = performance.now();
 		let frame = 0;
+		cardWarping = true;
 		const reset = () => {
+			cardWarping = false;
 			current = { ...current, ring: 0, card: null };
-			drawWidgets();
 			repaintWidgets?.();
 		};
 		const step = (now: number) => {
 			const elapsed = now - started;
-			repaintWidgets?.();
 			if (elapsed < CARD_GLIMM) {
 				const t = elapsed / CARD_GLIMM;
 				const travel = ease(t) * 0.55 + t * 0.45;
@@ -401,11 +487,10 @@
 					reach: 1,
 					card: clip
 				};
-				drawWidgets();
 			} else if (current.ring !== 0 || current.card !== null) {
 				current = { ...current, ring: 0, card: null };
-				drawWidgets();
 			}
+			repaintWidgets?.();
 			if (elapsed >= CARD_GLIMM_TAIL) return reset();
 			frame = requestAnimationFrame(step);
 		};
@@ -424,10 +509,6 @@
 		{ left: '84%', top: '60%', size: 14, color: '#f6b8d6', delay: '-2.8s', dur: '3.8s' },
 		{ left: '46%', top: '8%', size: 9, color: '#fff4c9', delay: '-1.7s', dur: '3.2s' }
 	];
-
-	onMount(() => () => {
-		warp?.destroy();
-	});
 </script>
 
 <div class="hero-artwork" aria-hidden="true">
@@ -439,32 +520,38 @@
 		height="821"
 		fetchpriority="high"
 	/>
-	<canvas bind:this={warpCanvas} class="warp" aria-hidden="true"></canvas>
+	{#if opening}
+		<canvas bind:this={warpCanvas} class="warp" aria-hidden="true"></canvas>
+	{/if}
 	<div class="music-tint"></div>
 	<div class="shade"></div>
-	<div class="twinkles">
-		{#each TWINKLES as star, i (i)}
-			<svg
-				viewBox="0 0 7 7"
-				shape-rendering="crispEdges"
-				style:left={star.left}
-				style:top={star.top}
-				style:width="{star.size}px"
-				style:height="{star.size}px"
-				style:--star={star.color}
-				style:animation-delay={star.delay}
-				style:animation-duration={star.dur}
-			>
+</div>
+
+<div class="twinkles" aria-hidden="true">
+	{#each TWINKLES as star, i (i)}
+		<span
+			class="twinkle"
+			style:left={star.left}
+			style:top={star.top}
+			style:width="{star.size}px"
+			style:height="{star.size}px"
+			style:--star={star.color}
+			style:animation-delay={star.delay}
+			style:animation-duration={star.dur}
+		>
+			<svg viewBox="0 0 7 7" shape-rendering="crispEdges">
 				<path d="M3 0h1v2h1v1h2v1h-2v1h-1v2h-1v-2h-1v-1h-2v-1h2v-1h1z" />
 				<rect x="3" y="3" width="1" height="1" fill="#fff" />
 			</svg>
-		{/each}
-	</div>
+		</span>
+	{/each}
 </div>
 
 <div bind:this={widgets} class="widgets">
 	{@render children?.()}
 </div>
+
+<canvas bind:this={overlayCanvas} class="meter-overlay" aria-hidden="true"></canvas>
 
 {#if opening}
 	<canvas bind:this={cover} class="opening-cover" aria-hidden="true"></canvas>
@@ -483,7 +570,8 @@
 	}
 
 	.hero-artwork,
-	.opening-cover {
+	.opening-cover,
+	.twinkles {
 		--spill: clamp(48px, 8vw, 120px);
 		right: calc(-1 * var(--spill));
 	}
@@ -497,7 +585,8 @@
 
 	@media (max-width: 899px) {
 		.hero-artwork,
-		.opening-cover {
+		.opening-cover,
+		.twinkles {
 			--spill: 0px;
 		}
 		.hero-artwork,
@@ -508,7 +597,10 @@
 
 	.widgets {
 		position: absolute;
-		inset: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: min(100%, 460px);
 		z-index: 1;
 		pointer-events: none;
 		contain: layout;
@@ -516,6 +608,13 @@
 	/* Chromium skips nested canvases inside drawable elements unless transformed. */
 	.widgets :global(canvas) {
 		transform: translate(0);
+	}
+	.meter-overlay {
+		position: absolute;
+		top: 0;
+		left: 0;
+		z-index: 2;
+		pointer-events: none;
 	}
 
 	.hero-artwork {
@@ -535,6 +634,7 @@
 	.opening-cover {
 		z-index: 40;
 		width: calc(100% + var(--spill));
+		max-width: none;
 		height: 100%;
 		background: #050508;
 		image-rendering: pixelated;
@@ -588,11 +688,31 @@
 		}
 	}
 
-	.twinkles svg {
+	.twinkles {
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.twinkle {
 		position: absolute;
-		fill: var(--star);
-		filter: drop-shadow(0 0 6px var(--star));
 		animation: twinkle 3.6s ease-in-out infinite;
+	}
+	.twinkle::before {
+		content: '';
+		position: absolute;
+		inset: -6px;
+		border-radius: 50%;
+		background: radial-gradient(
+			circle,
+			color-mix(in srgb, var(--star) 48%, transparent),
+			transparent 68%
+		);
+	}
+	.twinkle svg {
+		position: relative;
+		display: block;
+		width: 100%;
+		height: 100%;
+		fill: var(--star);
 	}
 	@keyframes twinkle {
 		0%,
@@ -610,7 +730,7 @@
 		.music-tint {
 			transition: none;
 		}
-		.twinkles svg {
+		.twinkle {
 			animation: none;
 			opacity: 0.6;
 		}

@@ -6,7 +6,9 @@
 	import DitherChart from './dither-chart.svelte';
 	import Reel from './reel.svelte';
 
-	const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+	const BAYER_THRESH = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
+		(v) => (v + 0.5) / 16
+	);
 	const PIXEL = 2;
 	const GPU_COLOR = { r: 246, g: 184, b: 214 };
 
@@ -36,8 +38,16 @@
 	let ditherCtx: CanvasRenderingContext2D | null = null;
 	let ditherImage: ImageData | null = null;
 	let ditherCells: Uint32Array | null = null;
+	let ditherLit: Uint32Array | null = null;
 	let shownColor = { r: 136, g: 153, b: 170 };
 	let colorInit = false;
+	let entered = $state(false);
+
+	$effect(() => {
+		if (!labs.ready || entered) return;
+		const id = window.setTimeout(() => (entered = true), 750);
+		return () => clearTimeout(id);
+	});
 
 	function sizeDither() {
 		const canvas = ditherCanvas;
@@ -52,26 +62,32 @@
 			if (!ditherCtx) return 'empty' as const;
 			ditherImage = ditherCtx.createImageData(width, height);
 			ditherCells = new Uint32Array(ditherImage.data.buffer);
+			const indices: number[] = [];
+			for (let y = 0; y < height; y++) {
+				const dy = 1 - y / height;
+				const rowOffset = (y & 3) * 4;
+				const row = y * width;
+				for (let x = 0; x < width; x++) {
+					const dx = (1 - x / width) * 1.25;
+					const glow = Math.max(0, 1 - Math.hypot(dx, dy));
+					if (glow * glow * 0.65 > BAYER_THRESH[rowOffset + (x & 3)]) {
+						indices.push(row + x);
+					}
+				}
+			}
+			ditherLit = new Uint32Array(indices);
 			return 'resized' as const;
 		}
 		return 'same' as const;
 	}
 
 	function paintDither(r: number, g: number, b: number) {
-		if (!ditherCtx || !ditherImage || !ditherCells) return;
-		const { width, height } = ditherImage;
+		if (!ditherCtx || !ditherImage || !ditherCells || !ditherLit) return;
 		const cells = ditherCells;
-		cells.fill(0);
+		const lit = ditherLit;
 		const word = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
-		for (let y = 0; y < height; y++) {
-			const dy = 1 - y / height;
-			const rowOffset = (y % 4) * 4;
-			for (let x = 0; x < width; x++) {
-				const dx = (1 - x / width) * 1.25;
-				const glow = Math.max(0, 1 - Math.hypot(dx, dy));
-				if (glow * glow * 0.65 <= (BAYER[rowOffset + (x % 4)] + 0.5) / 16) continue;
-				cells[y * width + x] = word;
-			}
+		for (let i = 0; i < lit.length; i++) {
+			cells[lit[i]] = word;
 		}
 		ditherCtx.putImageData(ditherImage, 0, 0);
 	}
@@ -127,6 +143,7 @@
 {#if labs.ready}
 	<div
 		class="labs"
+		class:entered
 		role="group"
 		aria-label="Server resource usage"
 		style:--cpu-swatch={`rgb(${cpuColor.r} ${cpuColor.g} ${cpuColor.b})`}
@@ -149,7 +166,7 @@
 								<span class="disk-bar" aria-hidden="true">
 									<span style:width="{lab.disk}%"></span>
 								</span>
-								<span>disk <b class="digits"><Reel value={digits(lab.disk)} />%</b></span>
+								<span class="disk-text">disk <b class="digits"><Reel value={digits(lab.disk)} />%</b></span>
 							</span>
 						{/if}
 					</div>
@@ -214,6 +231,8 @@
 		box-shadow:
 			inset 0 0 0 1px rgb(242 238 234 / 0.08),
 			0 12px 32px rgb(0 0 0 / 0.45);
+	}
+	.labs:not(.entered) {
 		animation: lab-in 450ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 	}
 	.dither {
@@ -256,6 +275,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
+	}
+	.labs:not(.entered) .lab {
 		animation: lab-in 450ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 		animation-delay: calc(80ms + var(--i) * 70ms);
 	}
@@ -284,6 +305,11 @@
 		font-size: 11px;
 		font-weight: 600;
 		color: rgb(245 245 247 / 0.45);
+	}
+	.disk-text {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 	}
 	.disk .digits {
 		font-size: 12px;
@@ -345,7 +371,7 @@
 	.readout {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 		gap: 6px 12px;
 		font-size: 11px;
 		font-weight: 600;
@@ -374,6 +400,9 @@
 		background: #f6b8d6;
 	}
 	.digits {
+		display: inline-flex;
+		align-items: center;
+		line-height: 1.25;
 		font-family: 'Doto Variable', var(--font-mono);
 		font-size: 13px;
 		font-weight: 800;

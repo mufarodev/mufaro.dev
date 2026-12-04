@@ -15,7 +15,6 @@
 		transform var(--text-swap-dur) var(--text-swap-ease),
 		filter var(--text-swap-dur) var(--text-swap-ease),
 		opacity var(--text-swap-dur) var(--text-swap-ease);
-	will-change: transform, filter, opacity;
 }
 .t-text-swap.is-exit {
 	transform: translateY(calc(var(--text-swap-translate-y) * -1));
@@ -52,7 +51,6 @@
 		opacity var(--icon-swap-dur) var(--icon-swap-ease),
 		filter var(--icon-swap-dur) var(--icon-swap-ease),
 		transform var(--icon-swap-dur) var(--icon-swap-ease);
-	will-change: opacity, filter, transform;
 }
 .t-icon-swap[data-state='a'] .t-icon[data-icon='a'],
 .t-icon-swap[data-state='b'] .t-icon[data-icon='b'] {
@@ -94,7 +92,6 @@
 	display: inline-block;
 	transform-origin: center;
 	opacity: 0;
-	will-change: transform, opacity, filter;
 }
 .t-success-check svg {
 	display: block;

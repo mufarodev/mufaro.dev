@@ -1,6 +1,6 @@
 // Band profile & cosine palette adapted from glimm (MIT, https://glimm.dev).
 
-function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
+export function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
 	const bez = (a: number, b: number, t: number) =>
 		3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
 	const slope = (t: number) =>
@@ -105,6 +105,7 @@ export function createBand(
 	};
 	gl.uniform1f(uniform('uRadial'), options.radial ? 1 : 0);
 	gl.uniform1f(uniform('uTight'), options.tight ?? 110);
+	gl.clearColor(0, 0, 0, 0);
 
 	return {
 		draw(pos, alpha, time) {
@@ -118,12 +119,9 @@ export function createBand(
 			gl.uniform1f(loc.pos, pos);
 			gl.uniform1f(loc.alpha, alpha);
 			gl.uniform1f(loc.time, time);
-			gl.clearColor(0, 0, 0, 0);
-			gl.clear(gl.COLOR_BUFFER_BIT);
 			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		},
 		clear() {
-			gl.clearColor(0, 0, 0, 0);
 			gl.clear(gl.COLOR_BUFFER_BIT);
 		},
 		destroy() {

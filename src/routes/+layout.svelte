@@ -1,7 +1,6 @@
 <script lang="ts">
 	import '../app.css';
 	import '$lib/styles/transitions.css';
-	import { ModeWatcher } from 'mode-watcher';
 	import '@fontsource-variable/google-sans-flex/rond.css';
 	import '@fontsource-variable/doto';
 	import sansFont from '@fontsource-variable/google-sans-flex/files/google-sans-flex-latin-rond-normal.woff2?url';
@@ -43,8 +42,6 @@
 	};
 </script>
 
-<ModeWatcher defaultMode="dark" />
-
 <svelte:head>
 	<title>Mufaro</title>
 	<link rel="icon" type="image/x-icon" href="/images/embed.webp" />
@@ -64,5 +61,22 @@
 	<meta name="twitter:description" content="18 year old software & reverse engineer from Poland" />
 	<meta name="twitter:image" content={avatar} />
 </svelte:head>
+
+<svg
+	width="0"
+	height="0"
+	style="position:absolute;width:0;height:0;pointer-events:none"
+	aria-hidden="true"
+>
+	<filter id="reel-b3" x="0%" width="100%" y="-20%" height="140%">
+		<feGaussianBlur stdDeviation="0 3" />
+	</filter>
+	<filter id="reel-b2" x="0%" width="100%" y="-20%" height="140%">
+		<feGaussianBlur stdDeviation="0 1.4" />
+	</filter>
+	<filter id="reel-b1" x="0%" width="100%" y="-20%" height="140%">
+		<feGaussianBlur stdDeviation="0 0.55" />
+	</filter>
+</svg>
 
 {@render children?.()}

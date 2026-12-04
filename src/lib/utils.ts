@@ -1,10 +1,3 @@
-import { type ClassValue, clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
-
-export function cn(...inputs: ClassValue[]) {
-	return twMerge(clsx(inputs));
-}
-
 export function rgbToHex(r: number, g: number, b: number): string {
 	return (
 		'#' +
@@ -102,7 +95,7 @@ export function adjustColorForDisplay(
 	b: number
 ): { r: number; g: number; b: number; l: number; c: number; h: number } {
 	const { l, c, h } = rgbToOklch(r, g, b);
-	const adjustedL = Math.max(0.42, Math.min(0.60, l));
+	const adjustedL = Math.max(0.42, Math.min(0.6, l));
 	let adjustedC = c;
 	if (c > 0.03) {
 		adjustedC = Math.max(0.06, Math.min(0.12, c));
@@ -118,37 +111,58 @@ export function adjustColorForDisplay(
 	};
 }
 
+let colorCanvas: HTMLCanvasElement | null = null;
+let colorCtx: CanvasRenderingContext2D | null = null;
+const SAMPLE_SIZE = 48;
+
 export async function extractDominantColor(
 	imageBuffer: ArrayBuffer
 ): Promise<{ r: number; g: number; b: number; l: number; c: number; h: number }> {
 	const blob = new Blob([imageBuffer]);
-	const img = await createImageFromBlob(blob);
-
-	const canvas = document.createElement('canvas');
-	canvas.width = img.naturalWidth;
-	canvas.height = img.naturalHeight;
-
-	const ctx = canvas.getContext('2d', { willReadFrequently: true });
+	if (!colorCanvas) {
+		colorCanvas = document.createElement('canvas');
+		colorCanvas.width = SAMPLE_SIZE;
+		colorCanvas.height = SAMPLE_SIZE;
+		colorCtx = colorCanvas.getContext('2d', { willReadFrequently: true });
+	}
+	const ctx = colorCtx;
 	if (!ctx) return { r: 120, g: 120, b: 120, l: 0.5, c: 0, h: 0 };
-	ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-	const centerX = Math.floor(canvas.width / 2);
-	const centerY = Math.floor(canvas.height / 2);
-	const sampleWidth = Math.floor(canvas.width * 0.85);
-	const sampleHeight = Math.floor(canvas.height * 0.85);
-	const startX = Math.max(0, centerX - Math.floor(sampleWidth / 2));
-	const startY = Math.max(0, centerY - Math.floor(sampleHeight / 2));
+	if (typeof createImageBitmap === 'function') {
+		const bitmap = await createImageBitmap(blob);
+		try {
+			ctx.clearRect(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+			ctx.drawImage(bitmap, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+		} finally {
+			bitmap.close();
+		}
+	} else {
+		const url = URL.createObjectURL(blob);
+		try {
+			const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+				const el = new Image();
+				el.onload = () => resolve(el);
+				el.onerror = reject;
+				el.src = url;
+			});
+			ctx.clearRect(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+			ctx.drawImage(img, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+		} finally {
+			URL.revokeObjectURL(url);
+		}
+	}
 
-	const imageData = ctx.getImageData(startX, startY, sampleWidth, sampleHeight);
-	const data = imageData.data;
+	const margin = Math.floor(SAMPLE_SIZE * 0.075);
+	const span = SAMPLE_SIZE - margin * 2;
+	const data = ctx.getImageData(margin, margin, span, span).data;
 
 	const bucketSize = 15;
-	const colorMap: Record<
-		string,
+	const colorMap = new Map<
+		number,
 		{ r: number; g: number; b: number; count: number; oklch: { l: number; c: number; h: number } }
-	> = {};
+	>();
 
-	for (let i = 0; i < data.length; i += 16) {
+	for (let i = 0; i < data.length; i += 4) {
 		const r = data[i];
 		const g = data[i + 1];
 		const b = data[i + 2];
@@ -162,20 +176,21 @@ export async function extractDominantColor(
 		const rKey = Math.round(r / bucketSize) * bucketSize;
 		const gKey = Math.round(g / bucketSize) * bucketSize;
 		const bKey = Math.round(b / bucketSize) * bucketSize;
-		const key = `${rKey},${gKey},${bKey}`;
+		const key = (rKey << 16) | (gKey << 8) | bKey;
 
-		if (!colorMap[key]) {
-			const oklch = rgbToOklch(rKey, gKey, bKey);
-			colorMap[key] = { r: rKey, g: gKey, b: bKey, count: 0, oklch };
+		let entry = colorMap.get(key);
+		if (!entry) {
+			entry = { r: rKey, g: gKey, b: bKey, count: 0, oklch: rgbToOklch(rKey, gKey, bKey) };
+			colorMap.set(key, entry);
 		}
-		colorMap[key].count++;
+		entry.count++;
 	}
 
-	const colors = Object.values(colorMap);
-	if (colors.length === 0) {
+	if (colorMap.size === 0) {
 		return { r: 120, g: 120, b: 120, l: 0.5, c: 0, h: 0 };
 	}
 
+	const colors = Array.from(colorMap.values());
 	const vibrantColors = colors.filter((c) => c.oklch.c >= 0.04);
 
 	let bestColor: { r: number; g: number; b: number };

@@ -9,7 +9,12 @@
 	}: { series: Series[]; color: RGB; max?: number; height?: number } = $props();
 
 	const CELL = 2;
-	const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+	const BAYER_THRESH = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
+		(v) => (v + 0.5) / 16
+	);
+	const GRID_WORD = ((24 << 24) | (234 << 16) | (238 << 8) | 242) >>> 0;
+	const BASE_WORD = ((34 << 24) | (234 << 16) | (238 << 8) | 242) >>> 0;
+	const WHITE_WORD = 0xffffffff >>> 0;
 
 	let canvas: HTMLCanvasElement;
 	let ctx: CanvasRenderingContext2D | null = null;
@@ -25,15 +30,17 @@
 	let sweep = 0;
 	let frame = 0;
 	let started = 0;
+	let lastTime = 0;
 	let reduced = false;
 
 	const pack = (r: number, g: number, b: number, a: number) =>
 		((Math.round(a) << 24) | (b << 16) | (g << 8) | r) >>> 0;
 
 	function sample(data: number[], t: number) {
-		if (data.length < 2) return data[0] ?? 0;
-		const at = t * (data.length - 1);
-		const i = Math.min(data.length - 2, Math.floor(at));
+		const len = data.length;
+		if (len < 2) return data[0] ?? 0;
+		const at = t * (len - 1);
+		const i = Math.min(len - 2, at | 0);
 		return data[i] + (data[i + 1] - data[i]) * (at - i);
 	}
 
@@ -42,21 +49,24 @@
 		const buffer = cells;
 		buffer.fill(0);
 
-		const midY = Math.floor(rows / 2);
-		const gridWord = pack(242, 238, 234, 24);
-		const baseWord = pack(242, 238, 234, 34);
+		const midRow = (rows >> 1) * cols;
+		const baseRow = (rows - 1) * cols;
 		for (let x = 0; x < cols; x++) {
-			if (x % 3 === 0) buffer[midY * cols + x] = gridWord;
-			buffer[(rows - 1) * cols + x] = baseWord;
+			if (x % 3 === 0) buffer[midRow + x] = GRID_WORD;
+			buffer[baseRow + x] = BASE_WORD;
 		}
 
-		const whiteWord = pack(255, 255, 255, 255);
 		const leadX = sweep * cols;
 		const time = now / 1000;
 		const ceiling = Math.max(10, shownMax);
+		const invCols = cols > 1 ? 1 / (cols - 1) : 0;
+		const invColsScale = 1 / Math.max(1, cols);
+		const invRowsScale = 1 / Math.max(1, rows);
+		const maxX = Math.min(cols, Math.floor(sweep * cols) + 1);
 		const quant = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 5) * 51;
 
-		series.forEach(({ density, alpha = 225 }, s) => {
+		for (let s = 0; s < series.length; s++) {
+			const { density, alpha = 225 } = series[s];
 			const isTop = s === series.length - 1;
 			const sc = shownColors[s] ?? color;
 			const r = Math.round(sc.r);
@@ -64,23 +74,26 @@
 			const b = Math.round(sc.b);
 			const topWord = pack(r, g, b, Math.min(255, alpha + 30));
 			const bodyWord = pack(r, g, b, Math.round(alpha * 0.82));
+			const bodyAlpha = Math.round(alpha * 0.88);
+			const data = shown[s] ?? [];
 
-			for (let x = 0; x < cols; x++) {
-				if (x / cols > sweep) break;
-				const value = sample(shown[s] ?? [], cols > 1 ? x / (cols - 1) : 0);
+			for (let x = 0; x < maxX; x++) {
+				const value = sample(data, x * invCols);
 				const norm = Math.min(1, Math.max(0, value / ceiling));
 				const top = Math.max(1, Math.round((1 - norm) * (rows - 2)));
 				const edgeDist = leadX - x;
 				const glint = !reduced && sweep < 1 && edgeDist >= 0 && edgeDist < 12 ? 1 - edgeDist / 12 : 0;
+				const spanInv = 1 / Math.max(1, rows - top);
+				const xMod = x & 3;
+
 				for (let y = top; y < rows; y++) {
-					const level = y === top ? 1 : (1 - 0.88 * ((y - top) / Math.max(1, rows - top))) * density;
-					const threshold = (BAYER[(y % 4) * 4 + (x % 4)] + 0.5) / 16;
-					if (level <= threshold) {
+					const level = y === top ? 1 : (1 - 0.88 * ((y - top) * spanInv)) * density;
+					if (level <= BAYER_THRESH[((y & 3) << 2) + xMod]) {
 						if (isTop && y === top + 1) buffer[y * cols + x] = 0;
 						continue;
 					}
 					if (glint > 0.08) {
-						const phase = (x / Math.max(1, cols)) * 1.4 + (y / Math.max(1, rows)) * 0.4 + time * 0.3;
+						const phase = x * invColsScale * 1.4 + y * invRowsScale * 0.4 + time * 0.3;
 						const sr = quant(0.74 + 0.5 * Math.cos(6.28318 * (phase + 0.92)));
 						const sg = quant(0.72 + 0.52 * Math.cos(6.28318 * (phase + 0.25)));
 						const sb = quant(0.76 + 0.48 * Math.cos(6.28318 * (phase + 0.58)));
@@ -88,25 +101,31 @@
 							Math.round(r + (sr - r) * glint),
 							Math.round(g + (sg - g) * glint),
 							Math.round(b + (sb - b) * glint),
-							y === top ? 255 : Math.round(alpha * 0.88)
+							y === top ? 255 : bodyAlpha
 						);
 					} else {
 						buffer[y * cols + x] = y === top ? topWord : bodyWord;
 					}
 				}
 				if (isTop && sweep >= 1 && x === cols - 1) {
-					buffer[top * cols + x] = whiteWord;
+					buffer[top * cols + x] = WHITE_WORD;
 				}
 			}
-		});
+		}
 		ctx.putImageData(image, 0, 0);
 	}
 
 	function tick(now: number) {
 		frame = 0;
+		const dt = lastTime ? Math.min(now - lastTime, 64) : 16;
+		lastTime = now;
 		started ||= now;
-		sweep = reduced ? 1 : Math.min(1, 1 - (1 - (now - started) / 900) ** 3);
+		sweep = reduced ? 1 : Math.min(1, 1 - (1 - Math.min(1, (now - started) / 900)) ** 3);
 		let moving = sweep < 1;
+
+		const kMax = 1 - Math.exp(-dt / 95);
+		const kCol = 1 - Math.exp(-dt / 110);
+		const kVal = 1 - Math.exp(-dt / 75);
 
 		if (reduced || !maxInit) {
 			shownMax = max;
@@ -114,49 +133,71 @@
 		} else {
 			const gap = max - shownMax;
 			if (Math.abs(gap) > 0.2) {
-				shownMax += gap * 0.16;
+				shownMax += gap * kMax;
 				moving = true;
 			} else {
 				shownMax = max;
 			}
 		}
 
-		shownColors = series.map((item, s) => {
-			const target = item.color ?? color;
+		shownColors.length = series.length;
+		for (let s = 0; s < series.length; s++) {
+			const target = series[s].color ?? color;
 			const current = shownColors[s];
-			if (reduced || !current) return { ...target };
-			const next = { ...current };
-			for (const ch of ['r', 'g', 'b'] as const) {
-				const gap = target[ch] - current[ch];
-				if (Math.abs(gap) > 0.4) {
-					next[ch] = current[ch] + gap * 0.14;
+			if (reduced || !current) {
+				shownColors[s] = { r: target.r, g: target.g, b: target.b };
+			} else {
+				const gr = target.r - current.r;
+				const gg = target.g - current.g;
+				const gb = target.b - current.b;
+				if (Math.abs(gr) > 0.4) {
+					current.r += gr * kCol;
 					moving = true;
-				} else {
-					next[ch] = target[ch];
+				} else current.r = target.r;
+				if (Math.abs(gg) > 0.4) {
+					current.g += gg * kCol;
+					moving = true;
+				} else current.g = target.g;
+				if (Math.abs(gb) > 0.4) {
+					current.b += gb * kCol;
+					moving = true;
+				} else current.b = target.b;
+			}
+		}
+
+		shown.length = targets.length;
+		for (let s = 0; s < targets.length; s++) {
+			const target = targets[s];
+			let current = shown[s];
+			if (reduced || !current || current.length !== target.length) {
+				shown[s] = target.slice();
+			} else {
+				for (let i = 0; i < target.length; i++) {
+					const gap = target[i] - current[i];
+					if (Math.abs(gap) > 0.05) {
+						current[i] += gap * kVal;
+						moving = true;
+					} else {
+						current[i] = target[i];
+					}
 				}
 			}
-			return next;
-		});
+		}
 
-		shown = targets.map((target, s) => {
-			const current = shown[s];
-			if (reduced || current?.length !== target.length) return target;
-			return target.map((value, i) => {
-				const gap = value - current[i];
-				if (Math.abs(gap) > 0.05) moving = true;
-				return Math.abs(gap) > 0.05 ? current[i] + gap * 0.2 : value;
-			});
-		});
 		draw(now);
-		if (moving) frame = requestAnimationFrame(tick);
+		if (moving && !document.hidden) {
+			frame = requestAnimationFrame(tick);
+		} else {
+			lastTime = 0;
+		}
 	}
 
 	function run() {
-		if (!frame) frame = requestAnimationFrame(tick);
+		if (!frame && !document.hidden) frame = requestAnimationFrame(tick);
 	}
 
 	$effect(() => {
-		targets = series.map((item) => [...item.data]);
+		targets = series.map((item) => item.data.slice());
 		void color;
 		void max;
 		for (const item of series) void item.color;

@@ -200,12 +200,48 @@
 		timeZone: 'Europe/Warsaw'
 	});
 	let time = $state(clock.format(new Date()));
-	let list: HTMLUListElement;
+	let floatEl = $state<HTMLElement>();
+	let floatSticker = $state<SVGSVGElement>();
+	let previewOpen = $state(false);
+	let activeProject = $state(0);
+	let prevProject = $state(-1);
+	let instantSwap = $state(true);
+	let swapTimer = 0;
+	let marqueeEl = $state<HTMLElement>();
+	let marqueeVisible = $state(true);
+	let reducedMotion = false;
+	let canHover = false;
+	let viewportW = 1280;
+	let viewportH = 800;
 
 	let { data } = $props();
 	let weather = $state(untrack(() => data.weather));
 
 	onMount(() => {
+		const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+		const hoverQuery = matchMedia('(hover: hover) and (pointer: fine)');
+		reducedMotion = motionQuery.matches;
+		canHover = hoverQuery.matches;
+		const onMotion = (e: MediaQueryListEvent) => (reducedMotion = e.matches);
+		const onHover = (e: MediaQueryListEvent) => (canHover = e.matches);
+		const onResize = () => {
+			viewportW = window.innerWidth;
+			viewportH = window.innerHeight;
+		};
+		onResize();
+		motionQuery.addEventListener('change', onMotion);
+		hoverQuery.addEventListener('change', onHover);
+		window.addEventListener('resize', onResize, { passive: true });
+
+		let marqueeObserver: IntersectionObserver | undefined;
+		if (marqueeEl && 'IntersectionObserver' in window) {
+			marqueeObserver = new IntersectionObserver(
+				([entry]) => (marqueeVisible = entry.isIntersecting),
+				{ rootMargin: '80px 0px' }
+			);
+			marqueeObserver.observe(marqueeEl);
+		}
+
 		const tick = () => (time = clock.format(new Date()));
 		tick();
 		const interval = setInterval(tick, 10_000);
@@ -214,8 +250,13 @@
 			15 * 60_000
 		);
 		return () => {
+			motionQuery.removeEventListener('change', onMotion);
+			hoverQuery.removeEventListener('change', onHover);
+			window.removeEventListener('resize', onResize);
+			marqueeObserver?.disconnect();
 			clearInterval(interval);
 			clearInterval(refresh);
+			clearTimeout(swapTimer);
 			cancelAnimationFrame(burstFrame);
 			cancelAnimationFrame(preview.frame);
 		};
@@ -225,9 +266,44 @@
 	const preview = { x: 0, y: 0, tx: 0, ty: 0, tilt: 0, frame: 0, last: 0 };
 
 	function placePreview() {
-		list.style.setProperty('--px', `${preview.x}px`);
-		list.style.setProperty('--py', `${preview.y}px`);
-		list.style.setProperty('--tilt', `${preview.tilt}deg`);
+		if (!floatEl) return;
+		floatEl.style.translate = `${preview.x.toFixed(1)}px ${preview.y.toFixed(1)}px`;
+		floatEl.style.rotate = `${(-2 + preview.tilt).toFixed(2)}deg`;
+	}
+
+	function activatePreview(index: number) {
+		if (!canHover) return;
+		if (!previewOpen) {
+			instantSwap = true;
+			prevProject = -1;
+			activeProject = index;
+			previewOpen = true;
+			placePreview();
+			return;
+		}
+		if (activeProject === index) return;
+		instantSwap = false;
+		prevProject = activeProject;
+		activeProject = index;
+		clearTimeout(swapTimer);
+		swapTimer = window.setTimeout(() => (prevProject = -1), 300);
+		if (!reducedMotion) {
+			floatSticker?.animate(
+				[
+					{ transform: 'scale(1) rotate(0deg)' },
+					{ transform: 'scale(1.22) rotate(18deg)', offset: 0.42 },
+					{ transform: 'scale(0.95) rotate(-4deg)', offset: 0.76 },
+					{ transform: 'scale(1) rotate(0deg)' }
+				],
+				{ duration: 320, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+			);
+		}
+	}
+
+	function closePreview() {
+		previewOpen = false;
+		clearTimeout(swapTimer);
+		prevProject = -1;
 	}
 
 	function stepPreview(now: number) {
@@ -248,9 +324,10 @@
 	}
 
 	function trackPreview(event: PointerEvent) {
-		preview.tx = Math.min(event.clientX + 20, window.innerWidth - 344);
-		preview.ty = Math.min(event.clientY + 20, window.innerHeight - 250);
-		if (event.type === 'pointerenter' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		if (!canHover) return;
+		preview.tx = Math.min(event.clientX + 20, viewportW - 344);
+		preview.ty = Math.min(event.clientY + 20, viewportH - 250);
+		if (event.type === 'pointerenter' || reducedMotion) {
 			cancelAnimationFrame(preview.frame);
 			preview.frame = 0;
 			preview.x = preview.tx;
@@ -353,20 +430,25 @@
 			<h2 class="fade" style="--d: 380ms">Projects &amp; teams</h2>
 			<ul
 				class="projects"
-				bind:this={list}
 				onpointerenter={trackPreview}
 				onpointermove={trackPreview}
+				onpointerleave={closePreview}
 			>
 				{#each projects as project, i (project.name)}
 					<li class="rise" style:--d="{400 + i * (42 - 2 * i)}ms" style:--y="8px">
-						<a href={project.href} target="_blank" rel="noopener noreferrer">
-							<img class="icon" src={project.icon} alt="" width="40" height="40" />
+						<a
+							href={project.href}
+							target="_blank"
+							rel="noopener noreferrer"
+							onpointerenter={() => activatePreview(i)}
+						>
+							<img class="icon" src={project.icon} alt="" width="40" height="40" decoding="async" />
 							<span class="name">{project.name}</span>
 							<span class="meta">{project.type} · {project.year}</span>
 							<span class="blurb">{project.blurb}</span>
 							<span class="preview" aria-hidden="true">
 								<span class="card pixel-card">
-									<img src={project.image} alt="" loading="lazy" />
+									<img src={project.image} alt="" loading="lazy" decoding="async" />
 									<span class="caption">
 										<span class="host">{project.href.replace(/^https?:\/\//, '')}</span>
 										<span>↗</span>
@@ -381,6 +463,42 @@
 					</li>
 				{/each}
 			</ul>
+			<div
+				class="preview-float"
+				class:is-open={previewOpen}
+				bind:this={floatEl}
+				aria-hidden="true"
+			>
+				<span class="card pixel-card">
+					<span class="shot">
+						{#each projects as project, i (project.name)}
+							<img
+								src={project.image}
+								alt=""
+								decoding="async"
+								class:is-active={i === activeProject}
+								class:is-prev={i === prevProject && i !== activeProject}
+								class:is-instant={instantSwap && i === activeProject}
+							/>
+						{/each}
+					</span>
+					<span class="caption">
+						<span class="host">
+							<SwapText text={projects[activeProject].href.replace(/^https?:\/\//, '')} />
+						</span>
+						<span>↗</span>
+					</span>
+				</span>
+				<svg
+					class="sticker"
+					bind:this={floatSticker}
+					viewBox="0 0 7 7"
+					shape-rendering="crispEdges"
+				>
+					<path d="M3 0h1v2h1v1h2v1h-2v1h-1v2h-1v-2h-1v-1h-2v-1h2v-1h1z" />
+					<rect x="3" y="3" width="1" height="1" fill="#fff" />
+				</svg>
+			</div>
 		</section>
 
 		<section class="rise" style="--d: 510ms; --y: 6px">
@@ -428,7 +546,7 @@
 					<span class="sr-only" role="status">{copied ? 'Copied to clipboard' : ''}</span>
 				</div>
 			</div>
-			<div class="marquee">
+			<div class="marquee" class:paused={!marqueeVisible} bind:this={marqueeEl}>
 				{#each rows as row, r (r)}
 					<div class="track" class:reverse={r === 1}>
 						{#each [0, 1] as copy (copy)}
@@ -436,18 +554,30 @@
 								{#each row as button (button.name)}
 									{#if button.href}
 										<a href={button.href} target="_blank" rel="noopener" tabindex={copy ? -1 : 0}>
-											<img src={button.image} alt={button.name} width="88" height="31" />
+											<img
+												src={button.image}
+												alt={button.name}
+												width="88"
+												height="31"
+												loading="lazy"
+												decoding="async"
+											/>
 										</a>
 									{:else}
-										<img src={button.image} alt={button.name} width="88" height="31" />
+										<img
+											src={button.image}
+											alt={button.name}
+											width="88"
+											height="31"
+											loading="lazy"
+											decoding="async"
+										/>
 									{/if}
 								{/each}
 							</div>
 						{/each}
 					</div>
 				{/each}
-				<div class="edge left" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-				<div class="edge right" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 			</div>
 		</section>
 
@@ -563,6 +693,9 @@
 		color: var(--text);
 	}
 	.digits {
+		display: inline-flex;
+		align-items: center;
+		line-height: 1.25;
 		font-family: 'Doto Variable', var(--font-mono);
 		font-size: 18px;
 		font-weight: 800;
@@ -689,13 +822,24 @@
 		line-height: 1.5;
 		color: var(--dim);
 	}
+	.preview-float {
+		display: none;
+	}
 	.preview {
 		position: relative;
 		grid-column: 2 / -1;
 		display: block;
 		width: 100%;
 		margin-top: 10px;
-		filter: drop-shadow(0 12px 24px rgb(0 0 0 / 0.45));
+	}
+	.preview::before,
+	.preview-float::before {
+		content: '';
+		position: absolute;
+		inset: 6px 4px 4px;
+		z-index: -1;
+		border-radius: 6px;
+		box-shadow: 0 14px 28px rgb(0 0 0 / 0.55);
 	}
 	.card {
 		display: block;
@@ -708,6 +852,48 @@
 		object-fit: cover;
 		object-position: top;
 		background: #0d0d12;
+	}
+	.shot {
+		position: relative;
+		display: grid;
+		width: 100%;
+		aspect-ratio: 16 / 10;
+		overflow: hidden;
+		background: #0d0d12;
+	}
+	.shot img {
+		grid-area: 1 / 1;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: top;
+		opacity: 0;
+		z-index: 0;
+		filter: blur(8px);
+		transform: scale(1.05);
+		transition: none;
+	}
+	.shot img.is-prev {
+		opacity: 1;
+		z-index: 1;
+		filter: blur(4px);
+		transform: scale(0.985);
+		transition:
+			filter 240ms ease,
+			transform 240ms ease;
+	}
+	.shot img.is-active {
+		opacity: 1;
+		z-index: 2;
+		filter: blur(0);
+		transform: scale(1);
+		transition:
+			opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+			filter 260ms cubic-bezier(0.22, 1, 0.36, 1),
+			transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	.shot img.is-instant {
+		transition: none;
 	}
 	.caption {
 		display: flex;
@@ -731,7 +917,8 @@
 		width: 28px;
 		height: 28px;
 		fill: var(--pink);
-		filter: drop-shadow(0 0 4px rgb(246 184 214 / 0.6));
+		background: radial-gradient(circle, rgb(246 184 214 / 0.36), transparent 68%);
+		border-radius: 50%;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
@@ -753,34 +940,45 @@
 			z-index: 10;
 		}
 		.preview {
+			display: none;
+		}
+		.preview-float {
+			display: block;
 			position: fixed;
 			top: 0;
 			left: 0;
-			z-index: 10;
+			z-index: 20;
 			width: 320px;
 			margin: 0;
 			pointer-events: none;
+			visibility: hidden;
 			opacity: 0;
-			translate: var(--px, 0) var(--py, 0);
 			scale: 0.96;
-			rotate: calc(-2deg + var(--tilt, 0deg));
 			transform-origin: top left;
+			contain: layout style;
+			will-change: translate, rotate, scale, opacity;
 			transition:
 				opacity 150ms ease,
-				scale 150ms ease-out;
+				scale 150ms ease-out,
+				visibility 0s linear 150ms;
 		}
-		.projects a:hover .preview {
+		.preview-float.is-open {
+			visibility: visible;
 			opacity: 1;
 			scale: 1;
+			transition:
+				opacity 150ms ease,
+				scale 150ms ease-out,
+				visibility 0s;
 		}
-		.sticker {
+		.preview-float .sticker {
 			scale: 0.4;
 			rotate: -30deg;
 			transition:
 				scale 150ms ease-out,
 				rotate 150ms ease-out;
 		}
-		.projects a:hover .sticker {
+		.preview-float.is-open .sticker {
 			scale: 1;
 			rotate: 0deg;
 			transition:
@@ -906,6 +1104,13 @@
 		padding-block: 4px;
 		margin-block: -4px;
 		overflow: hidden;
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 72px,
+			#000 calc(100% - 72px),
+			transparent
+		);
 	}
 	.track {
 		display: flex;
@@ -916,7 +1121,8 @@
 		animation-direction: reverse;
 		animation-duration: 46s;
 	}
-	.marquee:hover .track {
+	.marquee:hover .track,
+	.marquee.paused .track {
 		animation-play-state: paused;
 	}
 	.set {
@@ -949,41 +1155,6 @@
 		to {
 			transform: translateX(-50%);
 		}
-	}
-
-	.edge {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		width: 72px;
-		pointer-events: none;
-	}
-	.edge.left {
-		left: 0;
-		--dir: to left;
-	}
-	.edge.right {
-		right: 0;
-		--dir: to right;
-	}
-	.edge i {
-		position: absolute;
-		inset: 0;
-	}
-	.edge i:nth-child(1) {
-		backdrop-filter: blur(1px);
-		mask-image: linear-gradient(var(--dir), transparent, #000 50%);
-	}
-	.edge i:nth-child(2) {
-		backdrop-filter: blur(3px);
-		mask-image: linear-gradient(var(--dir), transparent 30%, #000 70%);
-	}
-	.edge i:nth-child(3) {
-		backdrop-filter: blur(6px);
-		mask-image: linear-gradient(var(--dir), transparent 55%, #000 85%);
-	}
-	.edge i:nth-child(4) {
-		background: linear-gradient(var(--dir), transparent 40%, var(--bg));
 	}
 
 	footer {
@@ -1040,8 +1211,13 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.preview {
+		.preview-float {
 			transition: opacity 150ms ease;
+		}
+		.shot img {
+			transition: none !important;
+			filter: none !important;
+			transform: none !important;
 		}
 		.mine .burst {
 			display: none;
