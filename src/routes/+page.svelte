@@ -63,31 +63,33 @@
 		}
 	];
 
-	type Button = { image: string; name: string; href?: string };
-	const sticker = (file: string, name: string): Button => ({
-		image: `/images/88x31/${file}.gif`,
+	type FriendButton = { href: string; image: string; name: string };
+	type StickerButton = { image: string; name: string };
+	const sticker = (file: string, name: string): StickerButton => ({
+		image: `/images/88x31/${file.includes('.') ? file : `${file}.gif`}`,
 		name
 	});
-	const rows: Button[][] = [
-		[
-			{ href: 'https://melqtx.com/', image: '/images/88x31/melqtx.png', name: 'melqtx.com' },
-			{ href: 'https://tiago.zip', image: '/images/88x31/tiago.gif', name: 'tiago.zip' },
-			{ href: 'https://anemoia.moe', image: '/images/88x31/jesx.gif', name: 'anemoia.moe' },
-			{ href: 'https://luniiya.me', image: '/images/88x31/luniiya.gif', name: 'luniiya.me' },
-			{ href: 'https://azee.sh', image: '/images/88x31/azee.gif', name: 'azee.sh' },
-			{ href: 'https://abigail.sh', image: '/images/88x31/abigail.png', name: 'abigail.sh' },
-			sticker('neovim', 'Made with Neovim'),
-			sticker('best_viewed_with_eyes', 'Best viewed with eyes'),
-			sticker('antinft', 'Anti-NFT site')
-		],
-		[
-			sticker('miku', 'Hatsune Miku approved'),
-			sticker('anybrowser', 'Viewable with any browser'),
-			sticker('nocookie', 'Certified cookie free'),
-			sticker('github', 'GitHub'),
-			sticker('steam', 'Play with Steam'),
-			sticker('y2k', 'Y2K')
-		]
+	const friends: FriendButton[] = [
+		{ href: 'https://melqtx.com/', image: '/images/88x31/melqtx.png', name: 'melqtx.com' },
+		{ href: 'https://tiago.zip', image: '/images/88x31/tiago.gif', name: 'tiago.zip' },
+		{ href: 'https://anemoia.moe', image: '/images/88x31/jesx.gif', name: 'anemoia.moe' },
+		{ href: 'https://luniiya.me', image: '/images/88x31/luniiya.gif', name: 'luniiya.me' },
+		{ href: 'https://azee.sh', image: '/images/88x31/azee.gif', name: 'azee.sh' },
+		{ href: 'https://abigail.sh', image: '/images/88x31/abigail.png', name: 'abigail.sh' }
+	];
+	const stickers: StickerButton[] = [
+		sticker('twopaws.gif', 'Made with my own two paws'),
+		sticker('svelte.gif', 'Built with Svelte'),
+		sticker('transnow.gif', 'Trans Rights Now!'),
+		sticker('ida.png', 'IDA Pro Now!'),
+		sticker('miku', 'Hatsune Miku approved'),
+		sticker('imhex.png', 'ImHex'),
+		sticker('nyantrans.png', 'Nya!'),
+		sticker('ubo.png', 'uBlock Origin Now!'),
+		sticker('steam', 'Play with Steam'),
+		sticker('qbittorrent.png', "qBittorrent — Don't forget to seed!"),
+		sticker('y2k', 'Y2K'),
+		sticker('nocookie', 'Certified cookie free')
 	];
 
 	const buttonCode =
@@ -562,38 +564,44 @@
 					<span class="sr-only" role="status">{copied ? 'Copied to clipboard' : ''}</span>
 				</div>
 			</div>
-			<div class="marquee" class:paused={!marqueeVisible} bind:this={marqueeEl}>
-				{#each rows as row, r (r)}
-					<div class="track" class:reverse={r === 1}>
-						{#each [0, 1] as copy (copy)}
-							<div class="set" aria-hidden={copy === 1}>
-								{#each row as button (button.name)}
-									{#if button.href}
-										<a href={button.href} target="_blank" rel="noopener" tabindex={copy ? -1 : 0}>
-											<img
-												src={button.image}
-												alt={button.name}
-												width="88"
-												height="31"
-												loading="lazy"
-												decoding="async"
-											/>
-										</a>
-									{:else}
-										<img
-											src={button.image}
-											alt={button.name}
-											width="88"
-											height="31"
-											loading="lazy"
-											decoding="async"
-										/>
-									{/if}
-								{/each}
-							</div>
-						{/each}
-					</div>
+			<ul class="friends">
+				{#each friends as friend (friend.name)}
+					<li>
+						<a
+							href={friend.href}
+							target="_blank"
+							rel="external noopener noreferrer"
+							title={friend.name}
+						>
+							<img
+								src={friend.image}
+								alt={friend.name}
+								width="88"
+								height="31"
+								loading="lazy"
+								decoding="async"
+							/>
+						</a>
+					</li>
 				{/each}
+			</ul>
+			<div class="marquee" class:paused={!marqueeVisible} bind:this={marqueeEl}>
+				<div class="track">
+					{#each [0, 1] as copy (copy)}
+						<div class="set" aria-hidden={copy === 1}>
+							{#each stickers as item (item.name)}
+								<img
+									src={item.image}
+									alt={item.name}
+									width="88"
+									height="31"
+									loading="lazy"
+									decoding="async"
+								/>
+							{/each}
+						</div>
+					{/each}
+				</div>
 			</div>
 		</section>
 
@@ -1127,14 +1135,43 @@
 		transition: none;
 	}
 
+	.friends {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.friends a {
+		display: block;
+		border-radius: 2px;
+		transition:
+			transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+			filter 180ms ease,
+			opacity 160ms ease;
+	}
+	.friends img {
+		display: block;
+		image-rendering: pixelated;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.friends:hover a:not(:hover) {
+			opacity: 0.55;
+		}
+		.friends a:hover {
+			transform: translateY(-2px) scale(1.07);
+			filter: drop-shadow(0 4px 10px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.35));
+		}
+	}
+
 	.marquee {
 		position: relative;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding-block: 4px;
-		margin-block: -4px;
+		margin-top: 12px;
+		padding-top: 12px;
+		padding-bottom: 4px;
+		margin-bottom: -4px;
+		border-top: 1px solid rgb(242 238 234 / 0.07);
 		overflow: hidden;
+		opacity: 0.58;
+		transition: opacity 200ms ease;
 		mask-image: linear-gradient(
 			to right,
 			transparent,
@@ -1143,14 +1180,13 @@
 			transparent
 		);
 	}
+	.marquee:hover {
+		opacity: 0.92;
+	}
 	.track {
 		display: flex;
 		width: max-content;
-		animation: marquee 40s linear infinite;
-	}
-	.track.reverse {
-		animation-direction: reverse;
-		animation-duration: 46s;
+		animation: marquee 60s linear infinite;
 	}
 	.marquee:hover .track,
 	.marquee.paused .track {
@@ -1164,22 +1200,14 @@
 	.set img {
 		display: block;
 		image-rendering: pixelated;
-	}
-	.set a,
-	.set > img {
 		transition:
 			transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
 			filter 180ms ease;
 	}
-	.set a {
-		display: block;
-		border-radius: 2px;
-	}
 	@media (hover: hover) and (pointer: fine) {
-		.set a:hover,
-		.set > img:hover {
-			transform: translateY(-2px) scale(1.07);
-			filter: drop-shadow(0 4px 10px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.32));
+		.set img:hover {
+			transform: translateY(-2px) scale(1.06);
+			filter: drop-shadow(0 4px 10px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.28));
 		}
 	}
 	@keyframes marquee {
@@ -1260,8 +1288,8 @@
 		.links a,
 		.links a :global(svg),
 		.icon,
-		.set a,
-		.set > img {
+		.friends a,
+		.set img {
 			transition: none;
 		}
 		.sticker {
