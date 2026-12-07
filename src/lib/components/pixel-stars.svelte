@@ -1,25 +1,22 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { page } from '$app/state';
+	import { getTheme } from '$lib/theme';
 
 	const CELL = 3;
 	const TILE = 42;
-	const COLORS = ['255 244 201', '246 184 214', '201 186 246', '184 226 246'];
-	const PALETTE = COLORS.map((rgb) => ({
-		idle: `rgb(${rgb} / 0.14)`,
-		arm1: `rgb(${rgb} / 0.24)`,
-		arm2: `rgb(${rgb} / 0.1)`
-	}));
 	const CORE_ACTIVE = 'rgb(255 255 255 / 0.4)';
 	const TWINKLE = [0, 1, 1, 2, 2, 2, 1, 0];
 	const FRAME = 200;
 	const REST_MIN = 8000;
 	const REST_SPAN = 16000;
 
+	type StarPalette = { idle: string; arm1: string; arm2: string };
 	type Star = {
 		key: string;
 		x: number;
 		y: number;
-		palette: (typeof PALETTE)[number];
+		palette: StarPalette;
 		next: number;
 		arms: number;
 	};
@@ -34,6 +31,13 @@
 
 	onMount(() => {
 		const context = canvas.getContext('2d')!;
+		const paletteEntries: StarPalette[] = untrack(() =>
+			getTheme(page.url.searchParams.get('theme')).starRgb.map((rgb) => ({
+				idle: `rgb(${rgb} / 0.14)`,
+				arm1: `rgb(${rgb} / 0.24)`,
+				arm2: `rgb(${rgb} / 0.1)`
+			}))
+		);
 		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const wait = () => REST_MIN + Math.random() * REST_SPAN;
 		const schedule: Record<string, number> = Object.create(null);
@@ -84,7 +88,7 @@
 						schedule[key] = next;
 					}
 					const pick = (h >>> 24) % 20;
-					const palette = PALETTE[pick < 11 ? 0 : 1 + (pick % 3)];
+					const palette = paletteEntries[pick < 11 ? 0 : 1 + (pick % (paletteEntries.length - 1))];
 					nextStars.push({ key, x, y, palette, next, arms: -1 });
 				}
 			}

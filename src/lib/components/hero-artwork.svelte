@@ -4,7 +4,9 @@
 
 <script lang="ts">
 	import { onMount, setContext, untrack, type Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import { createBand, cubicBezier, ease, onArt, SPECTRUM, type Band } from '$lib/band';
+	import { getTheme, type Rgb } from '$lib/theme';
 	import {
 		createWarp,
 		HERO_OVERLAY,
@@ -23,12 +25,6 @@
 	const DITHER = 0.38;
 	const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-	const SPARK_COLORS = [
-		[246, 184, 214],
-		[255, 244, 201],
-		[201, 186, 246],
-		[184, 226, 246]
-	];
 	const SPAWN_RATE = 0.14;
 	const MAX_SPARKS = 90;
 	const DRAG = 380;
@@ -42,7 +38,7 @@
 		born: number;
 		life: number;
 		star: boolean;
-		color: number[];
+		color: Rgb;
 	};
 
 	const CARD_GLIMM = 1150;
@@ -63,7 +59,7 @@
 		age: number,
 		drag: number
 	) {
-		const plot = (x: number, y: number, color: number[], alpha: number) => {
+		const plot = (x: number, y: number, color: Rgb, alpha: number) => {
 			if (x < 0 || y < 0 || x >= columns || y >= rows || alpha <= 0) return;
 			cells[y * columns + x] = pack(color[0], color[1], color[2], alpha);
 		};
@@ -96,6 +92,7 @@
 	let { children }: { children?: Snippet } = $props();
 
 	const presence = getLanyard();
+	let theme = $derived(getTheme(page.url.searchParams.get('theme')));
 	let cover = $state<HTMLCanvasElement>();
 	let introBand = $state<HTMLCanvasElement>();
 	let warpCanvas = $state<HTMLCanvasElement>();
@@ -327,13 +324,18 @@
 				thresholds[i] = SWEEP * distance + DITHER * ((BAYER[(y % 4) * 4 + (x % 4)] + 0.5) / 16);
 				lastCell = Math.max(lastCell, thresholds[i]);
 			}
+			const activeTheme = untrack(() => theme);
 			cells.fill(COVER);
 			context.putImageData(pixels, 0, 0);
 			cover.style.background = 'transparent';
 			if (introBand) {
 				introBand.width = columns;
 				introBand.height = rows;
-				band = createBand(introBand, { radial: true, palette: () => SPECTRUM });
+				band = createBand(introBand, {
+					radial: true,
+					palette: () => SPECTRUM,
+					stops: activeTheme.stops
+				});
 			}
 			const heroDpr = Math.min(window.devicePixelRatio || 1, 2);
 			let heroW = 0;
@@ -376,7 +378,7 @@
 					born: now,
 					life: star ? 600 + Math.random() * 250 : 260 + Math.random() * 160,
 					star,
-					color: SPARK_COLORS[Math.floor(Math.random() * SPARK_COLORS.length)]
+					color: activeTheme.sparks[Math.floor(Math.random() * activeTheme.sparks.length)]
 				});
 			}
 
@@ -535,7 +537,7 @@
 			style:top={star.top}
 			style:width="{star.size}px"
 			style:height="{star.size}px"
-			style:--star={star.color}
+			style:--star={theme.twinkles[i % theme.twinkles.length]}
 			style:animation-delay={star.delay}
 			style:animation-duration={star.dur}
 		>

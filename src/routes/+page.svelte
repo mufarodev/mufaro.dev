@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { page } from '$app/state';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
+	import { getTheme, type Rgb } from '$lib/theme';
 	import {
 		ArrowUpRight01Icon,
 		Copy01Icon,
@@ -119,12 +121,7 @@
 	}
 
 	const TWINKLE = [0, 1, 1, 2, 2, 2, 1, 0];
-	const PASTEL_STARS = [
-		[255, 244, 201],
-		[246, 184, 214],
-		[201, 186, 246],
-		[184, 226, 246]
-	];
+	let theme = $derived(getTheme(page.url.searchParams.get('theme')));
 	const pack = (r: number, g: number, b: number, a: number) =>
 		((Math.round(a) << 24) | (b << 16) | (g << 8) | r) >>> 0;
 
@@ -144,7 +141,7 @@
 		const image = ctx.createImageData(size, size);
 		const cells = new Uint32Array(image.data.buffer);
 		const center = size / 2;
-		const palette = [[85, 197, 138], ...PASTEL_STARS];
+		const palette: readonly Rgb[] = [[85, 197, 138], ...theme.sparks];
 		const started = performance.now();
 		const sparks = Array.from({ length: 10 }, (_, i) => {
 			const angle = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
@@ -158,7 +155,7 @@
 				color: palette[i % palette.length]
 			};
 		});
-		const plot = (x: number, y: number, color: number[], alpha: number) => {
+		const plot = (x: number, y: number, color: Rgb, alpha: number) => {
 			if (x < 0 || y < 0 || x >= size || y >= size || alpha <= 0) return;
 			cells[y * size + x] = pack(color[0], color[1], color[2], alpha);
 		};
@@ -369,6 +366,7 @@
 	style:--accent-r={presence.color.r}
 	style:--accent-g={presence.color.g}
 	style:--accent-b={presence.color.b}
+	style:--pink={theme.sticker}
 >
 	<PixelStars />
 	<header class="hero">
@@ -956,7 +954,11 @@
 		width: 28px;
 		height: 28px;
 		fill: var(--pink);
-		background: radial-gradient(circle, rgb(246 184 214 / 0.36), transparent 68%);
+		background: radial-gradient(
+			circle,
+			color-mix(in srgb, var(--pink) 36%, transparent),
+			transparent 68%
+		);
 		border-radius: 50%;
 	}
 
@@ -1228,7 +1230,7 @@
 		width: 10px;
 		height: 10px;
 		fill: var(--pink);
-		filter: drop-shadow(0 0 4px rgb(246 184 214 / 0.55));
+		filter: drop-shadow(0 0 4px color-mix(in srgb, var(--pink) 55%, transparent));
 		transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
 	}
 	footer:hover .foot-star {

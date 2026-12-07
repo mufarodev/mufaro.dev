@@ -1,5 +1,7 @@
 // Band profile & cosine palette adapted from glimm (MIT, https://glimm.dev).
 
+import type { Rgb } from './theme';
+
 export function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
 	const bez = (a: number, b: number, t: number) =>
 		3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
@@ -43,10 +45,18 @@ void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
 const FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes;
-uniform float uPos, uAlpha, uTime, uTight, uRadial;
+uniform float uPos, uAlpha, uTime, uTight, uRadial, uUseStops;
 uniform vec3 uA, uB, uC, uD;
+uniform vec3 uStops[5];
 out vec4 color;
 const float BAYER[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+vec3 sampleStop(int i) {
+	if (i <= 0) return uStops[0];
+	if (i == 1) return uStops[1];
+	if (i == 2) return uStops[2];
+	if (i == 3) return uStops[3];
+	return uStops[4];
+}
 void main() {
 	vec2 p = gl_FragCoord.xy;
 	vec2 uv = p / uRes;
@@ -55,13 +65,28 @@ void main() {
 	float band = exp(-d * d * uTight) * uAlpha;
 	float threshold = (BAYER[(int(p.y) % 4) * 4 + int(p.x) % 4] + 0.5) / 16.0;
 	if (band <= threshold) { color = vec4(0.0); return; }
+	if (uUseStops > 0.5) {
+		float pos = clamp((1.0 - uv.y - 0.08) / 0.84 + sin(uv.x * 5.0 + uTime * 1.2) * 0.018, 0.0, 0.9999) * 5.0;
+		int idx = int(floor(pos));
+		float f = fract(pos);
+		vec3 c = sampleStop(idx);
+		if (f > 0.82 && (f - 0.82) / 0.36 > threshold) c = sampleStop(min(4, idx + 1));
+		else if (f < 0.18 && (0.18 - f) / 0.36 > (1.0 - threshold)) c = sampleStop(max(0, idx - 1));
+		color = vec4(c, 1.0);
+		return;
+	}
 	vec3 hue = uA + uB * cos(6.28318 * (uC * (axis * 0.9 + uv.y * 0.2 + uTime * 0.05) + uD));
 	color = vec4(floor(clamp(hue, 0.0, 1.0) * 5.0 + 0.5) / 5.0, 1.0);
 }`;
 
 export function createBand(
 	canvas: HTMLCanvasElement,
-	options: { radial: boolean; palette: () => Palette; tight?: number }
+	options: {
+		radial: boolean;
+		palette: () => Palette;
+		stops?: readonly [Rgb, Rgb, Rgb, Rgb, Rgb] | null;
+		tight?: number;
+	}
 ): Band | null {
 	const gl = canvas.getContext('webgl2', {
 		alpha: true,
@@ -105,6 +130,18 @@ export function createBand(
 	};
 	gl.uniform1f(uniform('uRadial'), options.radial ? 1 : 0);
 	gl.uniform1f(uniform('uTight'), options.tight ?? 110);
+	if (options.stops) {
+		const flat = new Float32Array(15);
+		for (let i = 0; i < 5; i++) {
+			flat[i * 3] = options.stops[i][0] / 255;
+			flat[i * 3 + 1] = options.stops[i][1] / 255;
+			flat[i * 3 + 2] = options.stops[i][2] / 255;
+		}
+		gl.uniform3fv(uniform('uStops'), flat);
+		gl.uniform1f(uniform('uUseStops'), 1);
+	} else {
+		gl.uniform1f(uniform('uUseStops'), 0);
+	}
 	gl.clearColor(0, 0, 0, 0);
 
 	return {

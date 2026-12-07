@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { getContext, untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons';
 	import { cubicBezier, ease } from '$lib/band';
+	import { getTheme, type Rgb } from '$lib/theme';
 	import { HERO_OVERLAY, type HeroOverlay } from '$lib/warp';
 	import { getLanyard } from '$lib/stores/lanyard.svelte';
 	import { formatDuration, getPlayback, statusLabels } from '$lib/presence';
@@ -10,9 +12,10 @@
 	import SwapText from './swap-text.svelte';
 
 	type RGB = { r: number; g: number; b: number };
-	type Star = { x: number; y: number; born: number; life: number; color: number[] };
+	type Star = { x: number; y: number; born: number; life: number; color: Rgb };
 
 	const presence = getLanyard();
+	let theme = $derived(getTheme(page.url.searchParams.get('theme')));
 	const moods = {
 		online: '(˶ᵔ ᵕ ᵔ˶)',
 		idle: '( ˘ω˘ ) zZ',
@@ -27,12 +30,6 @@
 	const GLIMM_CELL = 3;
 	const GLIMM_DURATION = 1150;
 	const GLIMM_SKEW = 0.325;
-	const STAR_COLORS = [
-		[255, 244, 201],
-		[246, 184, 214],
-		[201, 186, 246],
-		[184, 226, 246]
-	];
 	const TWINKLE = [0, 1, 1, 2, 2, 2, 1, 0];
 	const SMOOTH = 150;
 	const PAD_X = 6;
@@ -199,6 +196,9 @@
 			{ delay: 520, duration: 560, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
 		);
 
+		const activeTheme = untrack(() => theme);
+		const flagStops = activeTheme.stops;
+		const sparkColors = activeTheme.sparks;
 		const stars: Star[] = [];
 		const started = performance.now();
 		let last = started;
@@ -206,7 +206,7 @@
 		let frame = 0;
 		wiping = true;
 
-		function plot(x: number, y: number, color: number[], alpha: number) {
+		function plot(x: number, y: number, color: Rgb, alpha: number) {
 			if (x < 0 || y < 0 || x >= width || y >= height || alpha <= 0) return;
 			cells[y * width + x] = pack(color[0], color[1], color[2], alpha);
 		}
@@ -231,8 +231,8 @@
 			const y = Math.round(ny * height);
 			if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) return;
 			const [ar, ag, ab] = albumRgb(chaseColor);
-			const vivid = [Math.round(ar * 255), Math.round(ag * 255), Math.round(ab * 255)];
-			const soft = [
+			const vivid: Rgb = [Math.round(ar * 255), Math.round(ag * 255), Math.round(ab * 255)];
+			const soft: Rgb = [
 				Math.round((ar * 0.65 + 0.35) * 255),
 				Math.round((ag * 0.65 + 0.35) * 255),
 				Math.round((ab * 0.65 + 0.35) * 255)
@@ -242,7 +242,7 @@
 				? Math.random() < 0.6
 					? vivid
 					: soft
-				: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)];
+				: sparkColors[Math.floor(Math.random() * sparkColors.length)];
 			stars.push({
 				x,
 				y,
@@ -299,16 +299,35 @@
 						const echo = 0.38 * Math.exp(-((d + 0.16) ** 2) * 100);
 						const edge = onYEdge || x === 0 || x === width - 1 ? 0.65 * Math.exp(-d * d * 60) : 0;
 						const band = (crest + echo + edge) * env * 0.95;
-						if (band <= BAYER_THRESH[rowOffset + (x & 3)]) continue;
+						const thresh = BAYER_THRESH[rowOffset + (x & 3)];
+						if (band <= thresh) continue;
 
-						const phase = axis * 1.35 + ny * 0.45 + time * 0.25;
-						const rr = 0.74 + 0.5 * Math.cos(6.28318 * (phase + 0.92));
-						const rg = 0.72 + 0.52 * Math.cos(6.28318 * (phase + 0.25));
-						const rb = 0.76 + 0.48 * Math.cos(6.28318 * (phase + 0.58));
-						const shimmer = 0.18 * Math.cos(6.28318 * (phase * 0.9));
-						const r = quant(rr * (1 - mix) + (ar + shimmer) * mix);
-						const g = quant(rg * (1 - mix) + (ag + shimmer) * mix);
-						const b = quant(rb * (1 - mix) + (ab + shimmer) * mix);
+						let r: number;
+						let g: number;
+						let b: number;
+						if (flagStops) {
+							const stopPos =
+								Math.max(0, Math.min(0.9999, ny + Math.sin(nx * 6 + time * 1.6) * 0.025)) * 5;
+							const idx = Math.floor(stopPos);
+							const f = stopPos - idx;
+							let pick = idx;
+							if (f > 0.82 && (f - 0.82) / 0.36 > thresh) pick = Math.min(4, idx + 1);
+							else if (f < 0.18 && (0.18 - f) / 0.36 > 1 - thresh) pick = Math.max(0, idx - 1);
+							const [sr, sg, sb] = flagStops[pick];
+							const albumMix = mix * 0.55;
+							r = Math.round(sr * (1 - albumMix) + ar * 255 * albumMix);
+							g = Math.round(sg * (1 - albumMix) + ag * 255 * albumMix);
+							b = Math.round(sb * (1 - albumMix) + ab * 255 * albumMix);
+						} else {
+							const phase = axis * 1.35 + ny * 0.45 + time * 0.25;
+							const rr = 0.74 + 0.5 * Math.cos(6.28318 * (phase + 0.92));
+							const rg = 0.72 + 0.52 * Math.cos(6.28318 * (phase + 0.25));
+							const rb = 0.76 + 0.48 * Math.cos(6.28318 * (phase + 0.58));
+							const shimmer = 0.18 * Math.cos(6.28318 * (phase * 0.9));
+							r = quant(rr * (1 - mix) + (ar + shimmer) * mix);
+							g = quant(rg * (1 - mix) + (ag + shimmer) * mix);
+							b = quant(rb * (1 - mix) + (ab + shimmer) * mix);
+						}
 						cells[y * width + x] = pack(r, g, b, edge > 0.15 ? 255 : 230);
 					}
 				}
