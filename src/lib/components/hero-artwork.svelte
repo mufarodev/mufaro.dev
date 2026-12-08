@@ -248,12 +248,27 @@
 		const kick = () => {
 			if (!ticking) ticking = requestAnimationFrame(tick);
 		};
+		let noPaint = 0;
+		const armNoPaint = () => {
+			if (painted || reverted || document.hidden || noPaint) return;
+			noPaint = window.setTimeout(() => {
+				noPaint = 0;
+				if (!painted && !document.hidden) revert();
+			}, 4000);
+		};
+		const onVis = () => {
+			if (!document.hidden) {
+				canvas.requestPaint?.();
+				armNoPaint();
+			}
+		};
 		let reverted = false;
 		const revert = () => {
 			if (reverted) return;
 			reverted = true;
 			clearTimeout(noPaint);
 			cancelAnimationFrame(ticking);
+			document.removeEventListener('visibilitychange', onVis);
 			element.removeEventListener('animationstart', kick);
 			element.removeEventListener('transitionrun', kick);
 			observer.disconnect();
@@ -267,9 +282,8 @@
 			canvas.replaceWith(element);
 			layer.destroy();
 		};
-		const noPaint = window.setTimeout(() => {
-			if (!painted && !document.hidden) revert();
-		}, 1000);
+		armNoPaint();
+		document.addEventListener('visibilitychange', onVis);
 		canvas.addEventListener('paint', onPaint);
 		canvas.addEventListener('webglcontextlost', revert);
 		element.addEventListener('animationstart', kick);
@@ -285,9 +299,15 @@
 		const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 		let frame = 0;
 		let band: Band | null = null;
+		let disposed = false;
+		let startedAnim = false;
+		let waitingArt = false;
+		let startWidth = 0;
+		let artTimer = 0;
 
 		function finish() {
 			hasOpened = true;
+			clearTimeout(artTimer);
 			cancelAnimationFrame(frame);
 			band?.destroy();
 			band = null;
@@ -301,8 +321,12 @@
 		}
 
 		function start() {
+			if (disposed || startedAnim) return;
 			const context = cover?.getContext('2d');
-			if (hasOpened || motion.matches || document.hidden || !cover || !context) return finish();
+			if (hasOpened || motion.matches || !cover || !context) return finish();
+			if (document.hidden) return;
+			startedAnim = true;
+			startWidth = window.innerWidth;
 
 			const columns = Math.max(1, Math.ceil(cover.clientWidth / CELL));
 			const rows = Math.max(1, Math.ceil(cover.clientHeight / CELL));
@@ -349,18 +373,15 @@
 				warpCanvas.height = Math.round(heroH * heroDpr);
 				heroHalf = [heroW / 2, heroH / 2];
 				heroReach = Math.hypot(heroHalf[0], heroHalf[1]);
+				if (art) warp ??= createWarp(warpCanvas, art);
 			}
 			hasOpened = true;
-			art?.animate([{ scale: 0.88 }, { scale: 1 }], {
-				duration: ART_IN,
-				easing: 'cubic-bezier(0.23, 1, 0.32, 1)'
-			});
 
 			const sparks: Spark[] = [];
-			const started = performance.now();
 			const edgeSpeed = (1.4 * radius * EDGE_END) / DURATION;
+			let started = 0;
 			let budget = 0;
-			let last = started;
+			let last = 0;
 
 			function spawn(progress: number, now: number) {
 				const distance = Math.max(0, (progress - DITHER * 0.25 * Math.random()) / SWEEP) * radius;
@@ -383,6 +404,14 @@
 			}
 
 			function draw(now: number) {
+				if (!started) {
+					started = now;
+					last = now;
+					art?.animate([{ scale: 0.88 }, { scale: 1 }], {
+						duration: ART_IN,
+						easing: 'cubic-bezier(0.23, 1, 0.32, 1)'
+					});
+				}
 				const elapsed = now - started;
 				const edge = ease(Math.min(1, elapsed / DURATION)) * EDGE_END;
 				const progress = (edge / EDGE_END) * lastCell;
@@ -418,18 +447,62 @@
 			frame = requestAnimationFrame(draw);
 		}
 
-		frame = requestAnimationFrame(start);
+		function launch() {
+			if (disposed || startedAnim || waitingArt) return;
+			if (hasOpened || motion.matches || !cover) return finish();
+			if (document.hidden) return;
+			const img = art;
+			if (!img) {
+				frame = requestAnimationFrame(start);
+				return;
+			}
+			waitingArt = true;
+			const decodeAndGo = () => {
+				if (typeof img.decode === 'function') img.decode().catch(() => {}).finally(ready);
+				else ready();
+			};
+			const ready = () => {
+				waitingArt = false;
+				clearTimeout(artTimer);
+				img.removeEventListener('load', decodeAndGo);
+				img.removeEventListener('error', ready);
+				if (disposed || startedAnim || document.hidden) return;
+				frame = requestAnimationFrame(start);
+			};
+			artTimer = window.setTimeout(ready, 3000);
+			if (img.complete && img.naturalWidth > 0) {
+				decodeAndGo();
+			} else {
+				img.addEventListener('load', decodeAndGo, { once: true });
+				img.addEventListener('error', ready, { once: true });
+			}
+		}
+
+		const onResize = () => {
+			if (startedAnim && Math.abs(window.innerWidth - startWidth) > 16) finish();
+		};
+		const onVisibility = () => {
+			if (document.hidden) {
+				if (startedAnim) finish();
+			} else if (!startedAnim && !hasOpened) {
+				launch();
+			}
+		};
+
+		launch();
 		motion.addEventListener('change', finish);
-		window.addEventListener('resize', finish);
-		document.addEventListener('visibilitychange', finish);
+		window.addEventListener('resize', onResize);
+		document.addEventListener('visibilitychange', onVisibility);
 
 		return () => {
+			disposed = true;
+			clearTimeout(artTimer);
 			cancelAnimationFrame(frame);
 			band?.destroy();
 			warp?.destroy();
 			motion.removeEventListener('change', finish);
-			window.removeEventListener('resize', finish);
-			document.removeEventListener('visibilitychange', finish);
+			window.removeEventListener('resize', onResize);
+			document.removeEventListener('visibilitychange', onVisibility);
 		};
 	});
 

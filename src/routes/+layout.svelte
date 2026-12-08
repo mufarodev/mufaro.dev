@@ -47,6 +47,7 @@
 	<link rel="icon" type="image/x-icon" href="/images/embed.webp" />
 	<link rel="preload" as="font" type="font/woff2" href={sansFont} crossorigin="anonymous" />
 	<link rel="preload" as="font" type="font/woff2" href={dotoFont} crossorigin="anonymous" />
+	<link rel="preload" as="image" href="/images/hero-artwork-dithered.webp" fetchpriority="high" />
 	<meta name="description" content="18 year old software & reverse engineer from Poland" />
 	<meta property="og:type" content="website" />
 	<meta property="og:title" content="Mufaro" />
