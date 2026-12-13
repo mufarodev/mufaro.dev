@@ -1105,12 +1105,21 @@
 		stroke-dasharray: 21;
 		stroke-dashoffset: 21;
 	}
+	.mine .t-tt-wrap.is-copied .t-tt,
+	.mine .t-tt-wrap:hover .t-tt,
+	.mine .t-tt-trigger:focus-visible + .t-tt {
+		transform: scale(1);
+	}
 	.mine .t-tt-wrap.is-copied .t-tt {
 		opacity: 1;
-		transform: translate(-50%, 0) scale(1);
 		transition-duration: var(--tt-in-dur);
 	}
 	.mine .t-tt {
+		/* right-aligned to the button so it can't spill past the viewport edge */
+		left: auto;
+		right: 0;
+		transform: scale(var(--tt-scale));
+		transform-origin: 100% 100%;
 		--tt-bg: #f2eeea;
 		--tt-fg: #18181b;
 		padding: 6px 10px;

@@ -18,6 +18,11 @@ html {
 	overscroll-behavior-y: none;
 }
 
+html,
+body {
+	overflow-x: clip;
+}
+
 body {
 	background: #050508;
 	color: #f2eeea;
