@@ -44,6 +44,7 @@
 		"prettier-plugin-svelte": "^3.4.0",
 		"prettier-plugin-tailwindcss": "^0.6.14",
 		"runed": "^0.34.0",
+		"shaders": "5.0.1",
 		"simplex-noise": "^4.0.3",
 		"simplify-js": "^1.2.4",
 		"svelte": "^5.39.5",

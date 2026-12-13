@@ -1,5 +1,7 @@
 <script module lang="ts">
 	let hasOpened = false;
+	let markOpened = () => {};
+	export const opened = new Promise<void>((resolve) => (markOpened = resolve));
 </script>
 
 <script lang="ts">
@@ -307,6 +309,7 @@
 
 		function finish() {
 			hasOpened = true;
+			markOpened();
 			clearTimeout(artTimer);
 			cancelAnimationFrame(frame);
 			band?.destroy();
@@ -439,6 +442,7 @@
 					bend(edge - 0.05, ring, scale, heroHalf, heroReach, heroH, heroDpr);
 				} else {
 					settle();
+					markOpened();
 				}
 
 				if ((elapsed >= DURATION && sparks.length === 0) || elapsed > 2.5 * DURATION) return finish();
