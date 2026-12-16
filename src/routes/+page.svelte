@@ -356,6 +356,10 @@
 	}
 </script>
 
+<svelte:head>
+	<script src="https://the.inner-circle.fyi/ring/ring.js" defer></script>
+</svelte:head>
+
 {#snippet widgets()}
 	<Presence />
 	<LabsStatus />
@@ -601,6 +605,7 @@
 					{/each}
 				</div>
 			</div>
+			<div id="innerCircleWebRing" class="webring"></div>
 		</section>
 
 		<footer class="fade" style="--d: 560ms">
@@ -1225,6 +1230,15 @@
 		to {
 			transform: translateX(-50%);
 		}
+	}
+
+	.webring {
+		margin-top: 12px;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		align-items: center;
+		text-align: center;
 	}
 
 	footer {
