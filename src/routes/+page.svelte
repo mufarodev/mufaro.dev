@@ -76,6 +76,7 @@
 		{ href: 'https://tiago.zip', image: '/images/88x31/tiago.gif', name: 'tiago.zip' },
 		{ href: 'https://anemoia.moe', image: '/images/88x31/jesx.gif', name: 'anemoia.moe' },
 		{ href: 'https://luniiya.me', image: '/images/88x31/luniiya.gif', name: 'luniiya.me' },
+		{ href: 'https://lumap.xyz', image: '/images/88x31/lumap.png', name: 'lumap.xyz' },
 		{ href: 'https://azee.sh', image: '/images/88x31/azee.gif', name: 'azee.sh' },
 		{ href: 'https://abigail.sh', image: '/images/88x31/abigail.png', name: 'abigail.sh' }
 	];
