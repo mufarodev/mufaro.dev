@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {
 	activityImage,
+	applicationIconUrl,
 	avatarUrl,
 	formatDuration,
 	getActivity,
@@ -93,9 +94,31 @@ assert.equal(activityImage('mp:external/key'), 'https://media.discordapp.net/ext
 assert.equal(activityImage('cover', 'app'), 'https://cdn.discordapp.com/app-assets/app/cover.png');
 assert.equal(activityImage('https://example.com/art.jpg'), 'https://example.com/art.jpg');
 assert.equal(activityImage('unknown'), null);
+assert.equal(
+	applicationIconUrl('1462282969900122143', '9ab4071ea43cedada894103a03c91c41'),
+	'https://cdn.discordapp.com/app-icons/1462282969900122143/9ab4071ea43cedada894103a03c91c41.png?size=160'
+);
+assert.equal(applicationIconUrl('1462282969900122143', null), null);
+assert.equal(applicationIconUrl(null, '9ab4071ea43cedada894103a03c91c41'), null);
+assert.equal(
+	getActivity({
+		...data,
+		activities: [{ ...data.activities[0], application_id: '1462282969900122143' }]
+	})?.applicationId,
+	'1462282969900122143'
+);
 console.log('Presence checks passed');
 
-assert.equal(avatarUrl({ id: '1', avatar: 'abc' }), 'https://cdn.discordapp.com/avatars/1/abc.webp?size=160');
-assert.equal(avatarUrl({ id: '1', avatar: 'a_abc' }), 'https://cdn.discordapp.com/avatars/1/a_abc.gif?size=160');
-assert.equal(avatarUrl({ id: '1', avatar: null }), 'https://cdn.discordapp.com/embed/avatars/0.png');
+assert.equal(
+	avatarUrl({ id: '1', avatar: 'abc' }),
+	'https://cdn.discordapp.com/avatars/1/abc.webp?size=160'
+);
+assert.equal(
+	avatarUrl({ id: '1', avatar: 'a_abc' }),
+	'https://cdn.discordapp.com/avatars/1/a_abc.gif?size=160'
+);
+assert.equal(
+	avatarUrl({ id: '1', avatar: null }),
+	'https://cdn.discordapp.com/embed/avatars/0.png'
+);
 assert.equal(avatarUrl(null), null);

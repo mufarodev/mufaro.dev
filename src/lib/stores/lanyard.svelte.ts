@@ -1,19 +1,49 @@
 import { getContext, setContext } from 'svelte';
 import { useLanyard } from 'sveltekit-lanyard';
-import { avatarUrl, getActivity, getPlayback, statusLabels } from '$lib/presence';
+import {
+	applicationIconUrl,
+	avatarUrl,
+	getActivity,
+	getPlayback,
+	statusLabels
+} from '$lib/presence';
 import { extractDominantColor } from '$lib/utils';
 
 const PRESENCE = Symbol('discord-presence');
 const DEFAULT_COLOR = { r: 136, g: 153, b: 170 };
 const colorCache: Record<string, { r: number; g: number; b: number }> = Object.create(null);
 const colorCacheKeys: string[] = [];
+const appIconCache: Record<string, string | null> = Object.create(null);
+const appIconCacheKeys: string[] = [];
+
+function cacheAppIcon(id: string, url: string | null) {
+	appIconCache[id] = url;
+	appIconCacheKeys.push(id);
+	if (appIconCacheKeys.length > 32) {
+		const oldest = appIconCacheKeys.shift();
+		if (oldest) delete appIconCache[oldest];
+	}
+}
 
 export function initLanyard() {
 	const lanyard = useLanyard({
 		connectionType: 'ws',
 		subscriptionScope: { subscribe_to_id: '769702535124090904' }
 	});
-	const activity = $derived(getActivity(lanyard.data));
+	const rawActivity = $derived(getActivity(lanyard.data));
+	let appIcon = $state<{ id: string; url: string | null } | null>(null);
+	const missingIconAppId = $derived(
+		rawActivity && !rawActivity.image ? rawActivity.applicationId : null
+	);
+	const activity = $derived(
+		rawActivity &&
+			!rawActivity.image &&
+			appIcon &&
+			appIcon.id === rawActivity.applicationId &&
+			appIcon.url
+			? { ...rawActivity, image: appIcon.url }
+			: rawActivity
+	);
 	const status = $derived(lanyard.data?.discord_status ?? 'offline');
 	const avatar = $derived(avatarUrl(lanyard.data?.discord_user));
 	let now = $state(Date.now());
@@ -46,6 +76,38 @@ export function initLanyard() {
 		update();
 		const interval = setInterval(update, 1000);
 		return () => clearInterval(interval);
+	});
+
+	$effect(() => {
+		const id = missingIconAppId;
+		if (!id) {
+			appIcon = null;
+			return;
+		}
+		if (id in appIconCache) {
+			appIcon = { id, url: appIconCache[id] };
+			return;
+		}
+		appIcon = null;
+		const controller = new AbortController();
+		fetch(`https://discord.com/api/v10/applications/${encodeURIComponent(id)}/rpc`, {
+			signal: controller.signal
+		})
+			.then((response) => {
+				if (!response.ok) throw new Error('Application unavailable');
+				return response.json();
+			})
+			.then((data: { icon?: string | null }) => {
+				const url = applicationIconUrl(id, data?.icon);
+				cacheAppIcon(id, url);
+				if (!controller.signal.aborted) appIcon = { id, url };
+			})
+			.catch(() => {
+				if (controller.signal.aborted) return;
+				cacheAppIcon(id, null);
+				appIcon = { id, url: null };
+			});
+		return () => controller.abort();
 	});
 
 	$effect(() => {
