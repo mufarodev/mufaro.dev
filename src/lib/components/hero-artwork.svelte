@@ -651,26 +651,21 @@
 	.hero-artwork,
 	.opening-cover,
 	.twinkles {
-		--spill: clamp(48px, 8vw, 120px);
-		right: calc(-1 * var(--spill));
+		inset: 0;
 	}
 	.hero-artwork,
 	.opening-band {
 		mask-image:
-			linear-gradient(to right, #000 60%, transparent),
-			linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
+			linear-gradient(to right, #000 54%, transparent),
+			linear-gradient(to bottom, transparent, #000 5%, #000 95%, transparent);
 		mask-composite: intersect;
 	}
 
-	@media (max-width: 899px) {
-		.hero-artwork,
-		.opening-cover,
-		.twinkles {
-			--spill: 0px;
-		}
+	@media (max-width: 959px) {
 		.hero-artwork,
 		.opening-band {
-			mask-image: linear-gradient(to bottom, #000 70%, transparent);
+			mask-image: linear-gradient(to bottom, #000 68%, transparent);
+			mask-composite: add;
 		}
 	}
 
@@ -707,12 +702,12 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
-		object-position: 52% 50%;
+		object-position: 52% 46%;
 	}
 
 	.opening-cover {
 		z-index: 40;
-		width: calc(100% + var(--spill));
+		width: 100%;
 		max-width: none;
 		height: 100%;
 		background: #050508;
@@ -748,21 +743,21 @@
 	.shade {
 		background: linear-gradient(
 			180deg,
-			rgb(5 5 7 / 0.35),
-			rgb(5 5 7 / 0.05) 30%,
-			rgb(5 5 7 / 0.2) 60%,
-			rgb(5 5 7 / 0.85) 100%
+			rgb(5 5 8 / 0.22),
+			rgb(5 5 8 / 0.04) 28%,
+			rgb(5 5 8 / 0.14) 58%,
+			rgb(5 5 8 / 0.78) 100%
 		);
 	}
 
-	@media (max-width: 899px) {
+	@media (max-width: 959px) {
 		.shade {
 			background: linear-gradient(
 				180deg,
-				rgb(5 5 7 / 0.22),
-				rgb(5 5 7 / 0.04) 35%,
-				rgb(5 5 7 / 0.12) 70%,
-				rgb(5 5 7 / 0.48) 100%
+				rgb(5 5 8 / 0.18),
+				rgb(5 5 8 / 0.04) 35%,
+				rgb(5 5 8 / 0.12) 70%,
+				rgb(5 5 8 / 0.45) 100%
 			);
 		}
 	}

@@ -1,6 +1,202 @@
 :root {
-	--font-sans: 'Google Sans Flex Variable', 'Inter Variable', system-ui, -apple-system, sans-serif;
+	--font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'IBM Plex Sans Variable', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+	/* Chunky 4px-stepped pixel deck: 12px outer staircases + tight 4px inner seam corners (exact 2px rim) */
+	--pixel-dock-left: polygon(
+		0 12px,
+		4px 12px,
+		4px 8px,
+		8px 8px,
+		8px 4px,
+		12px 4px,
+		12px 0,
+		calc(100% - 4px) 0,
+		calc(100% - 4px) 4px,
+		100% 4px,
+		100% calc(100% - 4px),
+		calc(100% - 4px) calc(100% - 4px),
+		calc(100% - 4px) 100%,
+		12px 100%,
+		12px calc(100% - 4px),
+		8px calc(100% - 4px),
+		8px calc(100% - 8px),
+		4px calc(100% - 8px),
+		4px calc(100% - 12px),
+		0 calc(100% - 12px)
+	);
+	--pixel-dock-right: polygon(
+		0 4px,
+		4px 4px,
+		4px 0,
+		calc(100% - 12px) 0,
+		calc(100% - 12px) 4px,
+		calc(100% - 8px) 4px,
+		calc(100% - 8px) 8px,
+		calc(100% - 4px) 8px,
+		calc(100% - 4px) 12px,
+		100% 12px,
+		100% calc(100% - 12px),
+		calc(100% - 4px) calc(100% - 12px),
+		calc(100% - 4px) calc(100% - 8px),
+		calc(100% - 8px) calc(100% - 8px),
+		calc(100% - 8px) calc(100% - 4px),
+		calc(100% - 12px) calc(100% - 4px),
+		calc(100% - 12px) 100%,
+		4px 100%,
+		4px calc(100% - 4px),
+		0 calc(100% - 4px)
+	);
+	--pixel-dock-top: polygon(
+		0 12px,
+		4px 12px,
+		4px 8px,
+		8px 8px,
+		8px 4px,
+		12px 4px,
+		12px 0,
+		calc(100% - 12px) 0,
+		calc(100% - 12px) 4px,
+		calc(100% - 8px) 4px,
+		calc(100% - 8px) 8px,
+		calc(100% - 4px) 8px,
+		calc(100% - 4px) 12px,
+		100% 12px,
+		100% calc(100% - 4px),
+		calc(100% - 4px) calc(100% - 4px),
+		calc(100% - 4px) 100%,
+		4px 100%,
+		4px calc(100% - 4px),
+		0 calc(100% - 4px)
+	);
+	--pixel-dock-bottom: polygon(
+		0 4px,
+		4px 4px,
+		4px 0,
+		calc(100% - 4px) 0,
+		calc(100% - 4px) 4px,
+		100% 4px,
+		100% calc(100% - 12px),
+		calc(100% - 4px) calc(100% - 12px),
+		calc(100% - 4px) calc(100% - 8px),
+		calc(100% - 8px) calc(100% - 8px),
+		calc(100% - 8px) calc(100% - 4px),
+		calc(100% - 12px) calc(100% - 4px),
+		calc(100% - 12px) 100%,
+		12px 100%,
+		12px calc(100% - 4px),
+		8px calc(100% - 4px),
+		8px calc(100% - 8px),
+		4px calc(100% - 8px),
+		4px calc(100% - 12px),
+		0 calc(100% - 12px)
+	);
+	/* Crisp 4px single-step pixel corner (exact 2px rim when nested with padding: 2px) */
+	--pixel-4: polygon(
+		0 4px,
+		4px 4px,
+		4px 0,
+		calc(100% - 4px) 0,
+		calc(100% - 4px) 4px,
+		100% 4px,
+		100% calc(100% - 4px),
+		calc(100% - 4px) calc(100% - 4px),
+		calc(100% - 4px) 100%,
+		4px 100%,
+		4px calc(100% - 4px),
+		0 calc(100% - 4px)
+	);
+	--pixel-2: var(--pixel-4);
+	/* Concave celestial ticket scoop (2px border) for project hover plaques */
+	--pixel-scoop-8: polygon(
+		0 8px,
+		4px 8px,
+		4px 6px,
+		6px 6px,
+		6px 4px,
+		8px 4px,
+		8px 0,
+		calc(100% - 8px) 0,
+		calc(100% - 8px) 4px,
+		calc(100% - 6px) 4px,
+		calc(100% - 6px) 6px,
+		calc(100% - 4px) 6px,
+		calc(100% - 4px) 8px,
+		100% 8px,
+		100% calc(100% - 8px),
+		calc(100% - 4px) calc(100% - 8px),
+		calc(100% - 4px) calc(100% - 6px),
+		calc(100% - 6px) calc(100% - 6px),
+		calc(100% - 6px) calc(100% - 4px),
+		calc(100% - 8px) calc(100% - 4px),
+		calc(100% - 8px) 100%,
+		8px 100%,
+		8px calc(100% - 4px),
+		6px calc(100% - 4px),
+		6px calc(100% - 6px),
+		4px calc(100% - 6px),
+		4px calc(100% - 8px),
+		0 calc(100% - 8px)
+	);
+	--pixel-scoop-6: polygon(
+		0 8px,
+		2px 8px,
+		2px 6px,
+		4px 6px,
+		4px 4px,
+		6px 4px,
+		6px 2px,
+		8px 2px,
+		8px 0,
+		calc(100% - 8px) 0,
+		calc(100% - 8px) 2px,
+		calc(100% - 6px) 2px,
+		calc(100% - 6px) 4px,
+		calc(100% - 4px) 4px,
+		calc(100% - 4px) 6px,
+		calc(100% - 2px) 6px,
+		calc(100% - 2px) 8px,
+		100% 8px,
+		100% calc(100% - 8px),
+		calc(100% - 2px) calc(100% - 8px),
+		calc(100% - 2px) calc(100% - 6px),
+		calc(100% - 4px) calc(100% - 6px),
+		calc(100% - 4px) calc(100% - 4px),
+		calc(100% - 6px) calc(100% - 4px),
+		calc(100% - 6px) calc(100% - 2px),
+		calc(100% - 8px) calc(100% - 2px),
+		calc(100% - 8px) 100%,
+		8px 100%,
+		8px calc(100% - 2px),
+		6px calc(100% - 2px),
+		6px calc(100% - 4px),
+		4px calc(100% - 4px),
+		4px calc(100% - 6px),
+		2px calc(100% - 6px),
+		2px calc(100% - 8px),
+		0 calc(100% - 8px)
+	);
+	--pixel-card-clip: polygon(
+		0 8px,
+		4px 8px,
+		4px 4px,
+		8px 4px,
+		8px 0,
+		calc(100% - 8px) 0,
+		calc(100% - 8px) 4px,
+		calc(100% - 4px) 4px,
+		calc(100% - 4px) 8px,
+		100% 8px,
+		100% calc(100% - 8px),
+		calc(100% - 4px) calc(100% - 8px),
+		calc(100% - 4px) calc(100% - 4px),
+		calc(100% - 8px) calc(100% - 4px),
+		calc(100% - 8px) 100%,
+		8px 100%,
+		8px calc(100% - 4px),
+		4px calc(100% - 4px),
+		4px calc(100% - 8px),
+		0 calc(100% - 8px)
+	);
 }
 
 *,
@@ -27,7 +223,6 @@ body {
 	background: #050508;
 	color: #f2eeea;
 	font-family: var(--font-sans);
-	font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
 }
 
 ol,
@@ -81,28 +276,23 @@ strong {
 
 .pixel-card {
 	background: #f2eeea;
-	clip-path: polygon(
-		0 8px,
-		4px 8px,
-		4px 4px,
-		8px 4px,
-		8px 0,
-		calc(100% - 8px) 0,
-		calc(100% - 8px) 4px,
-		calc(100% - 4px) 4px,
-		calc(100% - 4px) 8px,
-		100% 8px,
-		100% calc(100% - 8px),
-		calc(100% - 4px) calc(100% - 8px),
-		calc(100% - 4px) calc(100% - 4px),
-		calc(100% - 8px) calc(100% - 4px),
-		calc(100% - 8px) 100%,
-		8px 100%,
-		8px calc(100% - 4px),
-		4px calc(100% - 4px),
-		4px calc(100% - 8px),
-		0 calc(100% - 8px)
-	);
+	clip-path: var(--pixel-card-clip);
+}
+
+.pixel-dock-top {
+	clip-path: var(--pixel-dock-top);
+}
+
+.pixel-dock-bottom {
+	clip-path: var(--pixel-dock-bottom);
+}
+
+.pixel-outer-4 {
+	clip-path: var(--pixel-4);
+}
+
+.pixel-inner-2 {
+	clip-path: var(--pixel-2);
 }
 
 .fonts-pending :is(.rise, .fade, .strip) {

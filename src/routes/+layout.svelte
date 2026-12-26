@@ -1,12 +1,13 @@
 <script lang="ts">
 	import '../app.css';
 	import '$lib/styles/transitions.css';
-	import '@fontsource-variable/google-sans-flex/rond.css';
+	import '@fontsource-variable/ibm-plex-sans';
 	import '@fontsource-variable/doto';
-	import sansFont from '@fontsource-variable/google-sans-flex/files/google-sans-flex-latin-rond-normal.woff2?url';
+	import { page } from '$app/state';
+	import sansFont from '@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2?url';
 	import dotoFont from '@fontsource-variable/doto/files/doto-latin-wght-normal.woff2?url';
 	import FairyLights from '$lib/components/fairy-lights.svelte';
-	import { getTheme, type Rgb } from '$lib/theme';
+	import { getTheme } from '$lib/theme';
 	import { initLanyard } from '$lib/stores/lanyard.svelte';
 	import { initLabs } from '$lib/stores/labs.svelte';
 
@@ -15,8 +16,7 @@
 
 	let { children } = $props();
 
-	const hex = (c: Rgb) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
-	const lightColors = getTheme('l').stops!.slice(0, 4).map(hex);
+	let lightColors = $derived([...getTheme(page.url.searchParams.get('theme')).twinkles.slice(0, 4)]);
 
 	const site = 'https://mufaro.dev';
 	const description = '18 year old software & reverse engineer from Poland';
@@ -87,4 +87,18 @@
 
 {@render children?.()}
 
-<FairyLights preset="candy-cane" colors={lightColors} anchor="main h1" wallLight={1.3} />
+<FairyLights
+	preset="champagne"
+	colors={lightColors}
+	anchor="main h1"
+	strands={5}
+	drop={38}
+	variation={0.28}
+	bulbSize={2.6}
+	spacing={26}
+	glow={0.44}
+	wallLight={0.42}
+	wireColor="#2a2633"
+	animation="twinkle"
+	speed={0.55}
+/>

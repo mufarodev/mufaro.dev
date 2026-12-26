@@ -169,10 +169,4 @@
 		image-rendering: pixelated;
 		pointer-events: none;
 	}
-	@media (min-width: 900px) {
-		canvas {
-			left: max(360px, 42vw);
-			width: calc(100% - max(360px, 42vw));
-		}
-	}
 </style>

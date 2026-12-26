@@ -11,6 +11,9 @@ importers:
       '@fontsource-variable/google-sans-flex':
         specifier: ^5.2.3
         version: 5.2.3
+      '@fontsource-variable/ibm-plex-sans':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource-variable/inter':
         specifier: ^5.2.8
         version: 5.2.8
@@ -588,6 +591,9 @@ packages:
 
   '@fontsource-variable/google-sans-flex@5.2.3':
     resolution: {integrity: sha512-g5z9WANJW56gZTWJvu7mIHOiHJaffkk/dhOKqEiK4Nxnsk8lnGnijvGt4vF4KD2KWzscXBOB9XR2sfvTPSi5hA==}
+
+  '@fontsource-variable/ibm-plex-sans@6.0.0':
+    resolution: {integrity: sha512-XuTi4BvcZcSWqGz2nnmUUPUrX86DooWbYVTQ5118aBZ5EesQe+tzPw0si2eKUcDnzDtATSltPiwnAVYzj/RGXQ==}
 
   '@fontsource-variable/inter@5.2.8':
     resolution: {integrity: sha512-kOfP2D+ykbcX/P3IFnokOhVRNoTozo5/JxhAIVYLpea/UBmCQ/YWPBfWIDuBImXX/15KH+eKh4xpEUyS2sQQGQ==}
@@ -2899,6 +2905,8 @@ snapshots:
   '@fontsource-variable/google-sans-code@5.2.4': {}
 
   '@fontsource-variable/google-sans-flex@5.2.3': {}
+
+  '@fontsource-variable/ibm-plex-sans@6.0.0': {}
 
   '@fontsource-variable/inter@5.2.8': {}
 

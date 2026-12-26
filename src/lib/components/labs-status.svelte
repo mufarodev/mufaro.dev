@@ -3,6 +3,7 @@
 	import { LAB_IDS, LAB_LABELS, type Lab } from '$lib/labs';
 	import { getLabs } from '$lib/stores/labs.svelte';
 	import { getLanyard } from '$lib/stores/lanyard.svelte';
+	import { sharedRim } from '$lib/shared-rim';
 	import DitherChart from './dither-chart.svelte';
 	import Reel from './reel.svelte';
 
@@ -70,7 +71,7 @@
 				for (let x = 0; x < width; x++) {
 					const dx = (1 - x / width) * 1.25;
 					const glow = Math.max(0, 1 - Math.hypot(dx, dy));
-					if (glow * glow * 0.65 > BAYER_THRESH[rowOffset + (x & 3)]) {
+					if (glow * glow * 0.68 > BAYER_THRESH[rowOffset + (x & 3)]) {
 						indices.push(row + x);
 					}
 				}
@@ -149,72 +150,78 @@
 		style:--cpu-swatch={`rgb(${cpuColor.r} ${cpuColor.g} ${cpuColor.b})`}
 		style:--ram-swatch={`rgb(${ramColor.r} ${ramColor.g} ${ramColor.b})`}
 	>
-		<canvas bind:this={ditherCanvas} class="dither" aria-hidden="true"></canvas>
-		<div class="grid">
-			{#each LAB_IDS as id, i (id)}
-				{@const lab = labs.labs.find((item) => item.id === id)}
-				{@const online = lab?.online ?? false}
-				{@const ceiling = scopeCeiling(lab, online)}
-				<div class="lab" class:offline={!online} style:--i={i}>
-					<div class="head">
-						<span class="dot" data-online={online}></span>
-						<span class="name">{LAB_LABELS[id]}</span>
-						{#if !online}
-							<span class="state">offline</span>
-						{:else if lab}
-							<span class="disk" class:warn={lab.disk >= 85} title="Disk usage">
-								<span class="disk-bar" aria-hidden="true">
-									<span style:width="{lab.disk}%"></span>
+		<div class="labs-frame pixel-dock-bottom" use:sharedRim>
+			<div class="labs-inner pixel-dock-bottom">
+				<canvas bind:this={ditherCanvas} class="dither" aria-hidden="true"></canvas>
+				<div class="grid">
+					{#each LAB_IDS as id, i (id)}
+						{@const lab = labs.labs.find((item) => item.id === id)}
+						{@const online = lab?.online ?? false}
+						{@const ceiling = scopeCeiling(lab, online)}
+						<div class="lab" class:offline={!online} style:--i={i}>
+							<div class="head">
+								<span class="dot" data-online={online}></span>
+								<span class="name">{LAB_LABELS[id]}</span>
+								{#if !online}
+									<span class="state">offline</span>
+								{:else if lab}
+									<span class="disk" class:warn={lab.disk >= 85} title="Disk usage">
+										<span class="disk-bar" aria-hidden="true">
+											<span style:width="{lab.disk}%"></span>
+										</span>
+										<span class="disk-text">disk <b class="digits"><Reel value={digits(lab.disk)} />%</b></span>
+									</span>
+								{/if}
+							</div>
+
+							<div class="scope-frame pixel-outer-4" use:sharedRim>
+								<div class="scope pixel-inner-2">
+									<span class="scale" aria-hidden="true">{ceiling}%</span>
+									<DitherChart
+										color={cpuColor}
+										max={ceiling}
+										height={30}
+										series={[
+											{
+												data: online ? (lab?.hist.mem ?? []) : [],
+												density: 0.5,
+												color: ramColor,
+												alpha: 175
+											},
+											...(lab?.gpu && lab.hist.gpu.length
+												? [{ data: online ? lab.hist.gpu : [], density: 0.65, color: GPU_COLOR, alpha: 215 }]
+												: []),
+											{
+												data: online ? (lab?.hist.cpu ?? []) : [],
+												density: 0.88,
+												color: cpuColor,
+												alpha: 245
+											}
+										]}
+									/>
+								</div>
+							</div>
+
+							<div class="readout">
+								<span class="metric">
+									<i class="swatch cpu" aria-hidden="true"></i>
+									cpu <b class="digits"><Reel value={online && lab ? digits(lab.cpu) : '--'} />%</b>
 								</span>
-								<span class="disk-text">disk <b class="digits"><Reel value={digits(lab.disk)} />%</b></span>
-							</span>
-						{/if}
-					</div>
-
-					<div class="scope">
-						<span class="scale" aria-hidden="true">{ceiling}%</span>
-						<DitherChart
-							color={cpuColor}
-							max={ceiling}
-							height={36}
-							series={[
-								{
-									data: online ? (lab?.hist.mem ?? []) : [],
-									density: 0.5,
-									color: ramColor,
-									alpha: 175
-								},
-								...(lab?.gpu && lab.hist.gpu.length
-									? [{ data: online ? lab.hist.gpu : [], density: 0.65, color: GPU_COLOR, alpha: 215 }]
-									: []),
-								{
-									data: online ? (lab?.hist.cpu ?? []) : [],
-									density: 0.88,
-									color: cpuColor,
-									alpha: 245
-								}
-							]}
-						/>
-					</div>
-
-					<div class="readout">
-						<span class="metric">
-							<i class="swatch cpu" aria-hidden="true"></i>
-							cpu <b class="digits"><Reel value={online && lab ? digits(lab.cpu) : '--'} />%</b>
-						</span>
-						<span class="metric">
-							<i class="swatch ram" aria-hidden="true"></i>
-							ram <b class="digits"><Reel value={online && lab ? digits(lab.mem) : '--'} />%</b>
-						</span>
-						{#if lab?.gpu}
-							<span class="metric">
-								<i class="swatch gpu" aria-hidden="true"></i>
-								gpu <b class="digits"><Reel value={online ? digits(lab.gpu.util) : '--'} />%</b>
-							</span>
-						{/if}
-					</div>
+								<span class="metric">
+									<i class="swatch ram" aria-hidden="true"></i>
+									ram <b class="digits"><Reel value={online && lab ? digits(lab.mem) : '--'} />%</b>
+								</span>
+								{#if lab?.gpu}
+									<span class="metric">
+										<i class="swatch gpu" aria-hidden="true"></i>
+										gpu <b class="digits"><Reel value={online ? digits(lab.gpu.util) : '--'} />%</b>
+									</span>
+								{/if}
+							</div>
+						</div>
+					{/each}
 				</div>
-			{/each}
+			</div>
 		</div>
 	</div>
 {/if}
@@ -223,14 +230,30 @@
 	.labs {
 		position: relative;
 		isolation: isolate;
-		container-type: inline-size;
-		padding: 12px 14px;
 		color: #f5f5f7;
-		border-radius: 12px;
-		background: #0b0b10;
-		box-shadow:
-			inset 0 0 0 1px rgb(242 238 234 / 0.08),
-			0 12px 32px rgb(0 0 0 / 0.45);
+	}
+	.labs::before {
+		content: '';
+		position: absolute;
+		inset: 6px 4px 4px;
+		z-index: -1;
+		border-radius: 6px;
+		box-shadow: 0 14px 28px rgb(0 0 0 / 0.5);
+	}
+	.labs-frame {
+		padding: 2px;
+		background-image: var(--dock-rim-light);
+		background-size: var(--dock-w, 100%) var(--dock-h, 100%);
+		background-position: var(--dock-ox, 0px) var(--dock-oy, 0px);
+		background-repeat: no-repeat;
+	}
+	.labs-inner {
+		position: relative;
+		isolation: isolate;
+		overflow: hidden;
+		container-type: inline-size;
+		padding: 10px 11px;
+		background: #09090e;
 	}
 	.labs:not(.entered) {
 		animation: lab-in 450ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
@@ -241,8 +264,7 @@
 		z-index: -1;
 		width: 100%;
 		height: 100%;
-		border-radius: inherit;
-		opacity: 0.22;
+		opacity: 0.28;
 		image-rendering: pixelated;
 		pointer-events: none;
 	}
@@ -252,29 +274,53 @@
 		gap: 12px;
 	}
 	.lab + .lab {
+		position: relative;
 		padding-top: 12px;
-		border-top: 1px solid rgb(242 238 234 / 0.07);
 	}
-	@container (min-width: 410px) {
+	.lab + .lab::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		height: 1px;
+		background: repeating-linear-gradient(
+			to right,
+			rgb(242 238 234 / 0.14) 0 2px,
+			transparent 2px 5px
+		);
+	}
+	@container (min-width: 340px) {
 		.grid {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 0;
 		}
 		.lab:first-child {
-			padding-right: 14px;
+			padding-right: 11px;
 		}
 		.lab + .lab {
 			padding-top: 0;
-			padding-left: 14px;
-			border-top: 0;
-			border-left: 1px solid rgb(242 238 234 / 0.07);
+			padding-left: 11px;
+		}
+		.lab + .lab::before {
+			top: 0;
+			bottom: 0;
+			left: 0;
+			right: auto;
+			width: 1px;
+			height: auto;
+			background: repeating-linear-gradient(
+				to bottom,
+				rgb(242 238 234 / 0.14) 0 2px,
+				transparent 2px 5px
+			);
 		}
 	}
 	.lab {
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 7px;
 	}
 	.labs:not(.entered) .lab {
 		animation: lab-in 450ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
@@ -317,43 +363,65 @@
 	}
 	.disk-bar {
 		display: block;
-		width: 22px;
+		width: 24px;
 		height: 4px;
-		border-radius: 1px;
 		background: rgb(242 238 234 / 0.12);
 		overflow: hidden;
 	}
 	.disk-bar span {
 		display: block;
 		height: 100%;
-		background: rgb(242 238 234 / 0.55);
+		background: repeating-linear-gradient(
+			to right,
+			rgb(242 238 234 / 0.65) 0 3px,
+			transparent 3px 4px
+		);
 		transition: width 350ms ease;
 	}
 	.disk.warn .digits {
-		color: #e9b85c;
+		color: #dfb062;
 	}
 	.disk.warn .disk-bar span {
-		background: #e9b85c;
+		background: repeating-linear-gradient(
+			to right,
+			rgb(223 176 98 / 0.9) 0 3px,
+			transparent 3px 4px
+		);
 	}
 	.dot {
 		flex: none;
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
+		width: 6px;
+		height: 6px;
 		background: #92949b;
 		transition: background-color 250ms ease;
 	}
 	.dot[data-online='true'] {
 		background: #55c58a;
-		box-shadow: 0 0 6px rgb(85 197 138 / 0.6);
+		box-shadow: 0 0 6px rgb(85 197 138 / 0.65);
+	}
+	.scope-frame {
+		position: relative;
+		isolation: isolate;
+		padding: 2px;
+		background-image: var(--dock-rim-light);
+		background-size: var(--dock-w, 100%) var(--dock-h, 100%);
+		background-position: var(--dock-ox, 0px) var(--dock-oy, 0px);
+		background-repeat: no-repeat;
+		transition: opacity 250ms ease;
+	}
+	.scope-frame::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		pointer-events: none;
+		background: linear-gradient(rgb(6 6 11 / 0.54), rgb(6 6 11 / 0.22));
 	}
 	.scope {
 		position: relative;
+		z-index: 1;
 		padding: 4px 5px 3px;
-		border-radius: 6px;
-		background: rgb(5 5 9 / 0.72);
-		box-shadow: inset 0 0 0 1px rgb(242 238 234 / 0.07);
-		transition: opacity 250ms ease;
+		background: #06060a;
 	}
 	.scale {
 		position: absolute;
@@ -365,7 +433,7 @@
 		color: rgb(245 245 247 / 0.28);
 		pointer-events: none;
 	}
-	.offline .scope {
+	.offline .scope-frame {
 		opacity: 0.28;
 	}
 	.readout {
@@ -387,7 +455,6 @@
 		width: 5px;
 		height: 5px;
 		flex: none;
-		border-radius: 1px;
 	}
 	.swatch.cpu {
 		background: var(--cpu-swatch);
@@ -415,8 +482,9 @@
 		.lab {
 			animation: none;
 		}
+		.labs-frame,
 		.dot,
-		.scope,
+		.scope-frame,
 		.disk-bar span {
 			transition: none;
 		}

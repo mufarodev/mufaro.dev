@@ -14,6 +14,7 @@
 	} from '@hugeicons/core-free-icons';
 	import HeroArtwork from '$lib/components/hero-artwork.svelte';
 	import PixelStars from '$lib/components/pixel-stars.svelte';
+	import Fireworks from '$lib/components/fireworks.svelte';
 	import Reel from '$lib/components/reel.svelte';
 	import WeatherIcon from '$lib/components/weather-icon.svelte';
 	import { getWeather } from '$lib/weather';
@@ -25,7 +26,7 @@
 
 	const presence = getLanyard();
 	const labs = getLabs();
-	const mobile = new MediaQuery('max-width: 899px', false);
+	const mobile = new MediaQuery('max-width: 959px', false);
 	let hasWidgets = $derived(Boolean(presence.avatar || labs.ready));
 
 	const links = [
@@ -83,7 +84,6 @@
 	const stickers: StickerButton[] = [
 		sticker('twopaws.gif', 'Made with my own two paws'),
 		sticker('svelte.gif', 'Built with Svelte'),
-		sticker('transnow.gif', 'Trans Rights Now!'),
 		sticker('ida.png', 'IDA Pro Now!'),
 		sticker('miku', 'Hatsune Miku approved'),
 		sticker('imhex.png', 'ImHex'),
@@ -361,6 +361,13 @@
 	<script src="https://the.inner-circle.fyi/ring/ring.js" defer></script>
 </svelte:head>
 
+{#snippet pixelStar(className: string)}
+	<svg class={className} viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true">
+		<path d="M3 0h1v2h1v1h2v1h-2v1h-1v2h-1v-2h-1v-1h-2v-1h2v-1h1z" />
+		<rect x="3" y="3" width="1" height="1" fill="#fff" />
+	</svg>
+{/snippet}
+
 {#snippet widgets()}
 	<Presence />
 	<LabsStatus />
@@ -374,74 +381,69 @@
 	style:--pink={theme.sticker}
 >
 	<PixelStars />
-	<header class="hero">
-		<div class="frame">
-			<HeroArtwork>
-				{#if !mobile.current}
-					<div class="presence-slot">
-						{@render widgets()}
-					</div>
-				{/if}
-			</HeroArtwork>
-		</div>
-	</header>
+	<Fireworks />
+	<div class="hero-bg" aria-hidden="true">
+		<HeroArtwork />
+	</div>
+	<div class="shell">
+		{#if !mobile.current}
+			<aside class="left-col">
+				<div class="presence-slot" data-rim-group>
+					{@render widgets()}
+				</div>
+			</aside>
+		{/if}
 
-	<main>
-		<div class="greeting">
-			<h1 class="rise" style="--d: 80ms; --y: 16px; --blur: 4px">
-				Hello, I'm <span>Mufaro</span><svg
-					class="greet-star"
-					viewBox="0 0 7 7"
-					shape-rendering="crispEdges"
-					aria-hidden="true"
-				>
-					<path d="M3 0h1v2h1v1h2v1h-2v1h-1v2h-1v-2h-1v-1h-2v-1h2v-1h1z" />
-					<rect x="3" y="3" width="1" height="1" fill="#fff" />
-				</svg>
-			</h1>
-			<div class="now fade" style="--d: 80ms">
-				<p><span class="digits"><Reel value={time} /></span> in Poland</p>
-				<p class="weather">
-					{#if weather}
-						<span class="sky">
-							{#key weather.icon}<WeatherIcon icon={weather.icon} />{/key}
-							{weather.sky}
-						</span>
-						<span class="digits"><Reel value={String(weather.temp)} />°C</span>
-					{/if}
-				</p>
+		<main>
+		<div class="top-block">
+			<div class="greeting">
+				<h1 class="rise" style="--d: 80ms; --y: 16px; --blur: 4px">
+					Hello, I'm <span>Mufaro</span>{@render pixelStar('greet-star')}
+				</h1>
+				<div class="now fade" style="--d: 80ms">
+					<p><span class="digits"><Reel value={time} /></span> in Poland</p>
+					<p class="weather">
+						{#if weather}
+							<span class="sky">
+								{#key weather.icon}<WeatherIcon icon={weather.icon} />{/key}
+								{weather.sky}
+							</span>
+							<span class="digits"><Reel value={String(weather.temp)} />°C</span>
+						{/if}
+					</p>
+				</div>
 			</div>
-		</div>
 
-		<section class="intro">
-			<p class="lead rise" style="--d: 150ms; --y: 10px">
-				I'm 18 and from Poland. I love making software and do a bit of design.
-			</p>
-			<p class="rise" style="--d: 210ms; --y: 8px">
-				In my free time I play games, mostly competitive ones, with the occasional singleplayer
-				banger (I love Minecraft tech modpacks). I enjoy all sorts of music, but house, techno,
-				j-pop and rap suit me best.
-			</p>
-			<ul class="links rise" style="--d: 270ms; --y: 8px">
-				{#each links as link (link.href)}
-					<li>
-						<a
-							href={link.href}
-							target={link.href.startsWith('mailto:') ? undefined : '_blank'}
-							rel="external noopener noreferrer"
-						>
-							<HugeiconsIcon icon={link.icon} size={16} strokeWidth={1.75} />
-							<span>{link.label}</span>
-						</a>
-					</li>
-				{/each}
-			</ul>
-		</section>
+			<section class="intro">
+				<p class="lead rise" style="--d: 150ms; --y: 10px">
+					I'm 18 and from Poland. I love making software and do a bit of design.
+				</p>
+				<p class="rise" style="--d: 210ms; --y: 8px">
+					In my free time I play games, mostly competitive ones, with the occasional singleplayer
+					banger (I love Minecraft tech modpacks). I enjoy all sorts of music, but house, techno,
+					j-pop and rap suit me best.
+				</p>
+				<ul class="links rise" style="--d: 270ms; --y: 8px">
+					{#each links as link (link.href)}
+						<li>
+							<a
+								href={link.href}
+								target={link.href.startsWith('mailto:') ? undefined : '_blank'}
+								rel="external noopener noreferrer"
+							>
+								<HugeiconsIcon icon={link.icon} size={16} strokeWidth={1.75} />
+								<span>{link.label}</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		</div>
 
 		{#if mobile.current && hasWidgets}
 			<section class="widgets">
 				<h2 class="fade" style="--d: 360ms">Right now</h2>
-				<div class="widgets-stack">
+				<div class="widgets-stack" data-rim-group>
 					{@render widgets()}
 				</div>
 			</section>
@@ -463,16 +465,20 @@
 							rel="noopener noreferrer"
 							onpointerenter={() => activatePreview(i)}
 						>
-							<img class="icon" src={project.icon} alt="" width="40" height="40" decoding="async" />
+							<img class="icon" src={project.icon} alt="" width="38" height="38" decoding="async" />
 							<span class="name">{project.name}</span>
 							<span class="meta">{project.type} · {project.year}</span>
 							<span class="blurb">{project.blurb}</span>
 							<span class="preview" aria-hidden="true">
-								<span class="card pixel-card">
-									<img src={project.image} alt="" loading="lazy" decoding="async" />
-									<span class="caption">
-										<span class="host">{project.href.replace(/^https?:\/\//, '')}</span>
-										<HugeiconsIcon icon={ArrowUpRight01Icon} size={14} />
+								<span class="card-rim">
+									<span class="card">
+										<span class="shot-frame">
+											<img src={project.image} alt="" loading="lazy" decoding="async" />
+										</span>
+										<span class="caption">
+											<span class="host">{project.href.replace(/^https?:\/\//, '')}</span>
+											<HugeiconsIcon icon={ArrowUpRight01Icon} size={14} />
+										</span>
 									</span>
 								</span>
 								<svg class="sticker" viewBox="0 0 7 7" shape-rendering="crispEdges">
@@ -490,24 +496,28 @@
 				bind:this={floatEl}
 				aria-hidden="true"
 			>
-				<span class="card pixel-card">
-					<span class="shot">
-						{#each projects as project, i (project.name)}
-							<img
-								src={project.image}
-								alt=""
-								decoding="async"
-								class:is-active={i === activeProject}
-								class:is-prev={i === prevProject && i !== activeProject}
-								class:is-instant={instantSwap && i === activeProject}
-							/>
-						{/each}
-					</span>
-					<span class="caption">
-						<span class="host">
-							<SwapText text={projects[activeProject].href.replace(/^https?:\/\//, '')} />
+				<span class="card-rim">
+					<span class="card">
+						<span class="shot-frame">
+							<span class="shot">
+								{#each projects as project, i (project.name)}
+									<img
+										src={project.image}
+										alt=""
+										decoding="async"
+										class:is-active={i === activeProject}
+										class:is-prev={i === prevProject && i !== activeProject}
+										class:is-instant={instantSwap && i === activeProject}
+									/>
+								{/each}
+							</span>
 						</span>
-						<HugeiconsIcon icon={ArrowUpRight01Icon} size={14} />
+						<span class="caption">
+							<span class="host">
+								<SwapText text={projects[activeProject].href.replace(/^https?:\/\//, '')} />
+							</span>
+							<HugeiconsIcon icon={ArrowUpRight01Icon} size={14} />
+						</span>
 					</span>
 				</span>
 				<svg
@@ -522,9 +532,30 @@
 			</div>
 		</section>
 
-		<section class="rise" style="--d: 510ms; --y: 6px">
-			<div class="buttons-head">
-				<h2>88x31</h2>
+		<section class="buttons-section rise" style="--d: 510ms; --y: 6px">
+			<h2>Cool friends</h2>
+			<ul class="friends">
+				{#each friends as friend (friend.name)}
+					<li>
+						<a
+							href={friend.href}
+							target="_blank"
+							rel="external noopener noreferrer"
+							title={friend.name}
+						>
+							<img
+								src={friend.image}
+								alt={friend.name}
+								width="88"
+								height="31"
+								loading="lazy"
+								decoding="async"
+							/>
+						</a>
+					</li>
+				{/each}
+			</ul>
+			<div class="shelf">
 				<div class="mine">
 					<img src="/images/88x31.png" alt="mufaro.dev" width="88" height="31" />
 					<span class="t-tt-wrap" class:is-copied={copied}>
@@ -537,10 +568,10 @@
 							aria-describedby="copy-tip"
 						>
 							<span class="t-icon-swap" data-state={copied ? 'b' : 'a'} aria-hidden="true">
-								<span class="t-icon" data-icon="a"><HugeiconsIcon icon={Copy01Icon} size={16} /></span>
+								<span class="t-icon" data-icon="a"><HugeiconsIcon icon={Copy01Icon} size={15} /></span>
 								<span class="t-icon" data-icon="b">
 									<span class="t-success-check" data-state={checkShown ? 'in' : 'out'}>
-										<svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+										<svg viewBox="0 0 24 24" width="15" height="15" fill="none">
 											<path
 												d="M5 12.5 9.5 17 19 7"
 												stroke="currentColor"
@@ -566,57 +597,37 @@
 					</span>
 					<span class="sr-only" role="status">{copied ? 'Copied to clipboard' : ''}</span>
 				</div>
-			</div>
-			<ul class="friends">
-				{#each friends as friend (friend.name)}
-					<li>
-						<a
-							href={friend.href}
-							target="_blank"
-							rel="external noopener noreferrer"
-							title={friend.name}
-						>
-							<img
-								src={friend.image}
-								alt={friend.name}
-								width="88"
-								height="31"
-								loading="lazy"
-								decoding="async"
-							/>
-						</a>
-					</li>
-				{/each}
-			</ul>
-			<div class="marquee" class:paused={!marqueeVisible} bind:this={marqueeEl}>
-				<div class="track">
-					{#each [0, 1] as copy (copy)}
-						<div class="set" aria-hidden={copy === 1}>
-							{#each stickers as item (item.name)}
-								<img
-									src={item.image}
-									alt={item.name}
-									width="88"
-									height="31"
-									loading="lazy"
-									decoding="async"
-								/>
-							{/each}
-						</div>
-					{/each}
+				<span class="shelf-sep" aria-hidden="true"></span>
+				<div class="marquee" class:paused={!marqueeVisible} bind:this={marqueeEl}>
+					<div class="track">
+						{#each [0, 1] as copy (copy)}
+							<div class="set" aria-hidden={copy === 1}>
+								{#each stickers as item (item.name)}
+									<img
+										src={item.image}
+										alt={item.name}
+										width="88"
+										height="31"
+										loading="lazy"
+										decoding="async"
+									/>
+								{/each}
+							</div>
+						{/each}
+					</div>
 				</div>
 			</div>
-			<div id="innerCircleWebRing" class="webring"></div>
 		</section>
+		</main>
 
 		<footer class="fade" style="--d: 560ms">
-			( ˶ˆᗜˆ˵ ) thanks for stopping by
-			<svg class="foot-star" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true">
-				<path d="M3 0h1v2h1v1h2v1h-2v1h-1v2h-1v-2h-1v-1h-2v-1h2v-1h1z" />
-				<rect x="3" y="3" width="1" height="1" fill="#fff" />
-			</svg>
+			<span class="thanks">
+				( ˶ˆᗜˆ˵ ) thanks for stopping by
+				{@render pixelStar('foot-star')}
+			</span>
+			<div id="innerCircleWebRing" class="webring"></div>
 		</footer>
-	</main>
+	</div>
 </div>
 
 <style>
@@ -628,42 +639,95 @@
 		--line: rgb(242 238 234 / 0.1);
 		--pink: #f6b8d6;
 		--bg: #050508;
+		position: relative;
 		display: grid;
-		grid-template-columns: minmax(360px, 42vw) minmax(0, 1fr);
+		align-content: center;
 		min-height: 100svh;
+		padding: clamp(72px, 8vh, 96px) clamp(20px, 3.5vw, 36px) clamp(28px, 4.5vh, 48px);
 	}
 
-	.hero {
-		position: sticky;
+	.hero-bg {
+		position: absolute;
 		top: 0;
-		height: 100svh;
-		padding: 8px;
+		bottom: 0;
+		left: 0;
+		width: max(476px, calc(50vw - 98px));
+		pointer-events: none;
 	}
-	.frame {
+
+	.shell {
 		position: relative;
-		height: 100%;
+		display: grid;
+		grid-template-columns: minmax(360px, 424px) minmax(0, 1fr);
+		gap: 24px 40px;
+		align-items: stretch;
+		width: 100%;
+		max-width: 1116px;
+		margin-inline: auto;
 	}
+
+	.left-col {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+	}
+
+	[data-rim-group] {
+		/* Shared diagonal speculars: top-left of Presence <-> bottom-right of Labs, quiet through the middle seam */
+		--dock-rim-light:
+			radial-gradient(
+				210px 115px at 0% 0%,
+				color-mix(in srgb, var(--accent) 44%, #ffffff) 0%,
+				color-mix(in srgb, var(--accent) 36%, #7d7399) 24%,
+				transparent 58%
+			),
+			radial-gradient(
+				210px 115px at 100% 100%,
+				color-mix(in srgb, var(--accent) 46%, #f0eaf8) 0%,
+				color-mix(in srgb, var(--accent) 34%, #756b90) 24%,
+				transparent 58%
+			),
+			linear-gradient(
+				180deg,
+				transparent 0%,
+				rgb(6 6 10 / 0.62) 48%,
+				rgb(6 6 10 / 0.62) 56%,
+				transparent 100%
+			),
+			linear-gradient(
+				135deg,
+				color-mix(in srgb, var(--accent) 18%, #282336) 0%,
+				color-mix(in srgb, var(--accent) 6%, #13111a) 38%,
+				color-mix(in srgb, var(--accent) 6%, #13111a) 62%,
+				color-mix(in srgb, var(--accent) 18%, #262234) 100%
+			);
+	}
+
 	.presence-slot {
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
-		position: absolute;
-		left: 24px;
-		right: 24px;
-		bottom: 24px;
+		gap: 12px;
+		width: 100%;
 		pointer-events: auto;
 	}
 
 	main {
 		position: relative;
+		z-index: 1;
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
-		gap: clamp(32px, 4.5vh, 44px);
-		width: 100%;
-		max-width: 720px;
-		margin-inline: auto;
-		padding: clamp(32px, 5vh, 56px) clamp(24px, 5vw, 72px);
+		justify-content: space-between;
+		gap: 26px;
+		min-width: 0;
+		padding-block: 4px 0;
+	}
+
+	.top-block {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
 	}
 
 	.greeting {
@@ -675,7 +739,7 @@
 	}
 	h1 {
 		font-family: 'Doto Variable', var(--font-mono);
-		font-size: 32px;
+		font-size: clamp(30px, 2.8vw, 35px);
 		font-weight: 900;
 		letter-spacing: -0.01em;
 		line-height: 1.1;
@@ -683,15 +747,16 @@
 	}
 	h1 span {
 		color: var(--text);
+		text-shadow: 0 0 24px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.16);
 	}
 	.greet-star {
 		display: inline-block;
-		width: 11px;
-		height: 11px;
-		margin-left: 5px;
+		width: 13px;
+		height: 13px;
+		margin-left: 6px;
 		vertical-align: super;
 		fill: color-mix(in srgb, var(--accent) 72%, #fff);
-		filter: drop-shadow(0 0 5px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.65));
+		filter: drop-shadow(0 0 6px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.7));
 		transition:
 			transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1),
 			fill 1.5s ease,
@@ -704,14 +769,14 @@
 		display: grid;
 		justify-items: end;
 		gap: 2px;
-		font-size: 14px;
+		font-size: 13px;
 		color: var(--faint);
 	}
 	.now p {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		height: 22px;
+		gap: 7px;
+		height: 21px;
 	}
 	.sky {
 		display: flex;
@@ -726,7 +791,7 @@
 		align-items: center;
 		line-height: 1.25;
 		font-family: 'Doto Variable', var(--font-mono);
-		font-size: 18px;
+		font-size: 16.5px;
 		font-weight: 800;
 		letter-spacing: 0.04em;
 		color: var(--text);
@@ -736,15 +801,15 @@
 	.intro {
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
-		margin-top: -12px;
-		font-size: 16.5px;
-		line-height: 1.65;
+		gap: 12px;
+		font-size: 15.5px;
+		line-height: 1.62;
 		color: var(--dim);
 		text-wrap: pretty;
 	}
 	.intro .lead {
-		color: rgb(242 238 234 / 0.88);
+		font-size: 16.5px;
+		color: rgb(242 238 234 / 0.92);
 	}
 	.links {
 		display: flex;
@@ -752,7 +817,7 @@
 		align-items: center;
 		gap: 10px 20px;
 		margin-top: 6px;
-		font-size: 15px;
+		font-size: 14.5px;
 	}
 	.links a {
 		display: inline-flex;
@@ -786,24 +851,19 @@
 		}
 	}
 
-	.widgets h2 {
-		margin-bottom: 16px;
-	}
 	.widgets-stack {
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
+		gap: 10px;
 	}
 
 	h2 {
-		font-size: 13px;
-		color: var(--faint);
-	}
-	h2 {
-		margin-bottom: 10px;
+		margin-bottom: 12px;
 		padding-bottom: 10px;
 		border-bottom: 1px solid var(--line);
+		font-size: 13px;
 		font-weight: 500;
+		color: var(--faint);
 	}
 	.sr-only {
 		position: absolute;
@@ -820,8 +880,10 @@
 		gap: 4px;
 	}
 	.projects a {
+		position: relative;
+		isolation: isolate;
 		display: grid;
-		grid-template-columns: 40px 1fr auto;
+		grid-template-columns: 38px 1fr auto;
 		grid-template-areas:
 			'icon name meta'
 			'icon blurb blurb';
@@ -829,23 +891,56 @@
 		align-items: baseline;
 		margin-inline: -12px;
 		padding: 10px 12px;
-		border-radius: 10px;
-		transition:
-			background-color 180ms ease,
-			box-shadow 180ms ease,
-			opacity 150ms ease;
+		transition: opacity 150ms ease;
+	}
+	.projects a::before,
+	.projects a::after {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 180ms ease;
+	}
+	.projects a::before {
+		inset: 0;
+		clip-path: var(--pixel-scoop-8);
+		background:
+			radial-gradient(
+				140px 44px at 96% 0%,
+				color-mix(in srgb, var(--accent) 44%, #e5def2) 0%,
+				transparent 74%
+			),
+			radial-gradient(
+				160px 48px at 6% 0%,
+				color-mix(in srgb, var(--accent) 42%, #cfc6e2) 0%,
+				transparent 74%
+			),
+			linear-gradient(
+				164deg,
+				color-mix(in srgb, var(--accent) 34%, #524a68) 0%,
+				color-mix(in srgb, var(--accent) 18%, #262234) 52%,
+				color-mix(in srgb, var(--accent) 10%, #15131e) 100%
+			);
+	}
+	.projects a::after {
+		inset: 2px;
+		clip-path: var(--pixel-scoop-6);
+		background: color-mix(in srgb, var(--accent) 7%, #12101a);
 	}
 	.icon {
 		grid-area: icon;
 		align-self: center;
-		width: 40px;
-		height: 40px;
+		width: 38px;
+		height: 38px;
+		object-fit: contain;
 		transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
 	}
 	.name {
 		grid-area: name;
-		font-size: 16px;
+		font-size: 15.5px;
 		font-weight: 500;
+		color: var(--text);
 	}
 	.meta {
 		grid-area: meta;
@@ -880,9 +975,57 @@
 		border-radius: 6px;
 		box-shadow: 0 14px 28px rgb(0 0 0 / 0.55);
 	}
+	.card-rim {
+		display: block;
+		padding: 2px;
+		clip-path: var(--pixel-card-clip);
+		background:
+			radial-gradient(
+				160px 100px at 0% 0%,
+				color-mix(in srgb, var(--accent) 44%, #ffffff) 0%,
+				color-mix(in srgb, var(--accent) 34%, #7d7399) 28%,
+				transparent 64%
+			),
+			radial-gradient(
+				150px 95px at 100% 100%,
+				color-mix(in srgb, var(--pink) 46%, #f2ecfa) 0%,
+				color-mix(in srgb, var(--pink) 30%, #73688c) 28%,
+				transparent 64%
+			),
+			radial-gradient(
+				90px 60px at 100% 0%,
+				color-mix(in srgb, var(--pink) 42%, #9e8cb8) 0%,
+				transparent 70%
+			),
+			linear-gradient(
+				135deg,
+				color-mix(in srgb, var(--accent) 18%, #2a2538) 0%,
+				color-mix(in srgb, var(--accent) 7%, #14121c) 50%,
+				color-mix(in srgb, var(--pink) 16%, #282336) 100%
+			);
+	}
 	.card {
 		display: block;
-		padding: 5px 5px 0;
+		padding: 6px 6px 0;
+		clip-path: var(--pixel-card-clip);
+		background:
+			radial-gradient(
+				160px 100px at 0% 0%,
+				rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.14),
+				transparent 70%
+			),
+			#09090e;
+	}
+	.shot-frame {
+		display: block;
+		padding: 2px;
+		clip-path: var(--pixel-4);
+		background: linear-gradient(
+			155deg,
+			color-mix(in srgb, var(--accent) 22%, #312c40) 0%,
+			#171520 55%,
+			color-mix(in srgb, var(--pink) 18%, #292438) 100%
+		);
 	}
 	.preview img {
 		display: block;
@@ -890,6 +1033,7 @@
 		aspect-ratio: 16 / 10;
 		object-fit: cover;
 		object-position: top;
+		clip-path: var(--pixel-2);
 		background: #0d0d12;
 	}
 	.shot {
@@ -898,6 +1042,7 @@
 		width: 100%;
 		aspect-ratio: 16 / 10;
 		overflow: hidden;
+		clip-path: var(--pixel-2);
 		background: #0d0d12;
 	}
 	.shot img {
@@ -939,14 +1084,15 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		padding: 5px 3px 6px;
+		padding: 7px 6px 8px;
 		font-size: 12px;
-		font-weight: 600;
+		font-weight: 550;
 		line-height: 1.2;
-		color: #3a2238;
+		color: rgb(242 238 234 / 0.84);
 	}
 	.caption :global(svg) {
 		flex-shrink: 0;
+		color: color-mix(in srgb, var(--pink) 74%, #fff);
 	}
 	.host {
 		overflow: hidden;
@@ -969,9 +1115,9 @@
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.projects a:hover {
-			background: rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.08);
-			box-shadow: inset 0 0 0 1px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.16);
+		.projects a:hover::before,
+		.projects a:hover::after {
+			opacity: 1;
 		}
 		.projects a:hover .icon {
 			transform: scale(1.09) rotate(-4deg);
@@ -980,7 +1126,7 @@
 			color: var(--dim);
 		}
 		.projects:hover a:not(:hover) {
-			opacity: 0.5;
+			opacity: 0.48;
 		}
 		.projects {
 			position: relative;
@@ -1034,27 +1180,34 @@
 		}
 	}
 
-	.buttons-head {
+	.shelf {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 12px;
-		padding-bottom: 8px;
-		border-bottom: 1px solid var(--line);
+		gap: 10px;
+		margin-top: 10px;
+		padding-top: 10px;
+		border-top: 1px solid rgb(242 238 234 / 0.07);
 	}
-	.buttons-head h2 {
-		margin: 0;
-		border: 0;
+	.shelf-sep {
+		flex: none;
+		width: 1px;
+		height: 20px;
+		background: var(--line);
 	}
 	.mine {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 5px;
+		flex: none;
 	}
 	.mine img {
 		display: block;
 		image-rendering: pixelated;
+		opacity: 0.88;
+		transition: opacity 180ms ease;
+	}
+	.mine:hover img {
+		opacity: 1;
 	}
 	.mine .burst {
 		position: absolute;
@@ -1068,32 +1221,55 @@
 		z-index: 2;
 	}
 	.mine button {
+		position: relative;
+		isolation: isolate;
 		display: grid;
 		place-items: center;
 		width: 31px;
 		height: 31px;
-		border-radius: 8px;
 		color: var(--dim);
-		background: rgb(242 238 234 / 0.05);
-		box-shadow: inset 0 0 0 1px var(--line);
+		clip-path: var(--pixel-4);
+		background:
+			radial-gradient(
+				24px 24px at 0% 0%,
+				color-mix(in srgb, var(--accent) 40%, #ebe4f5) 0%,
+				transparent 75%
+			),
+			linear-gradient(
+				148deg,
+				color-mix(in srgb, var(--accent) 30%, #5a5172) 0%,
+				color-mix(in srgb, var(--accent) 16%, #292538) 52%,
+				#14121c 100%
+			);
 		cursor: pointer;
 		transition:
 			color 150ms ease,
-			background-color 150ms ease,
-			box-shadow 150ms ease,
 			transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+	.mine button::before {
+		content: '';
+		position: absolute;
+		inset: 2px;
+		z-index: -1;
+		clip-path: var(--pixel-2);
+		background: #14121c;
+		transition: background-color 150ms ease;
 	}
 	.mine button:hover {
 		color: var(--text);
-		background: rgb(242 238 234 / 0.1);
+	}
+	.mine button:hover::before {
+		background: color-mix(in srgb, var(--accent) 10%, #1c1926);
 	}
 	.mine button:active {
 		transform: scale(0.9);
 	}
 	.mine button.is-copied {
 		color: #55c58a;
-		background: rgb(85 197 138 / 0.12);
-		box-shadow: inset 0 0 0 1px rgb(85 197 138 / 0.35);
+		background: rgb(85 197 138 / 0.48);
+	}
+	.mine button.is-copied::before {
+		background: color-mix(in srgb, #55c58a 14%, #0d0d13);
 	}
 	.mine .t-icon-swap {
 		display: grid;
@@ -1121,19 +1297,22 @@
 		transition-duration: var(--tt-in-dur);
 	}
 	.mine .t-tt {
-		/* right-aligned to the button so it can't spill past the viewport edge */
-		left: auto;
-		right: 0;
+		left: 50%;
+		right: auto;
+		translate: -50% 0;
 		transform: scale(var(--tt-scale));
-		transform-origin: 100% 100%;
-		--tt-bg: #f2eeea;
-		--tt-fg: #18181b;
+		transform-origin: 50% 100%;
+		border-radius: 0;
+		clip-path: var(--pixel-4);
+		--tt-bg: #15131f;
+		--tt-fg: #f2eeea;
 		padding: 6px 10px;
 		font-size: 12px;
-		font-weight: 500;
+		font-weight: 550;
 		text-align: center;
 		box-sizing: border-box;
 		overflow: hidden;
+		box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 28%, #342e47);
 		transition:
 			opacity var(--tt-out-dur) var(--tt-out-ease),
 			transform var(--tt-out-dur) var(--tt-out-ease),
@@ -1155,11 +1334,12 @@
 	.friends {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
+		gap: 5px;
 	}
 	.friends a {
 		display: block;
 		border-radius: 2px;
+		opacity: 0.88;
 		transition:
 			transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
 			filter 180ms ease,
@@ -1171,9 +1351,10 @@
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.friends:hover a:not(:hover) {
-			opacity: 0.55;
+			opacity: 0.45;
 		}
 		.friends a:hover {
+			opacity: 1;
 			transform: translateY(-2px) scale(1.07);
 			filter: drop-shadow(0 4px 10px rgb(var(--accent-r) var(--accent-g) var(--accent-b) / 0.35));
 		}
@@ -1181,19 +1362,18 @@
 
 	.marquee {
 		position: relative;
-		margin-top: 12px;
-		padding-top: 12px;
-		padding-bottom: 4px;
-		margin-bottom: -4px;
-		border-top: 1px solid rgb(242 238 234 / 0.07);
+		flex: 1;
+		min-width: 0;
+		padding-block: 4px;
+		margin-block: -4px;
 		overflow: hidden;
-		opacity: 0.58;
+		opacity: 0.5;
 		transition: opacity 200ms ease;
 		mask-image: linear-gradient(
 			to right,
 			transparent,
-			#000 72px,
-			#000 calc(100% - 72px),
+			#000 32px,
+			#000 calc(100% - 48px),
 			transparent
 		);
 	}
@@ -1211,8 +1391,8 @@
 	}
 	.set {
 		display: flex;
-		gap: 8px;
-		padding-right: 8px;
+		gap: 6px;
+		padding-right: 6px;
 	}
 	.set img {
 		display: block;
@@ -1233,22 +1413,38 @@
 		}
 	}
 
-	.webring {
-		margin-top: 12px;
+	footer {
+		grid-column: 1 / -1;
+		position: relative;
 		display: flex;
 		flex-wrap: wrap;
-		justify-content: center;
 		align-items: center;
-		text-align: center;
+		justify-content: space-between;
+		gap: 12px 16px;
+		width: 100%;
+		padding-top: 16px;
+		border-top: 1px solid rgb(242 238 234 / 0.09);
+		font-size: 13px;
+		color: rgb(242 238 234 / 0.56);
 	}
-
-	footer {
+	.thanks {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		align-self: flex-start;
-		font-size: 13px;
-		color: var(--faint);
+		mix-blend-mode: plus-lighter;
+	}
+	.webring {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		align-items: center;
+		opacity: 0.78;
+		transform: scale(0.9);
+		transform-origin: right center;
+		transition: opacity 200ms ease;
+	}
+	.webring:hover {
+		opacity: 1;
 	}
 	.foot-star {
 		width: 10px;
@@ -1257,7 +1453,7 @@
 		filter: drop-shadow(0 0 4px color-mix(in srgb, var(--pink) 55%, transparent));
 		transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
 	}
-	footer:hover .foot-star {
+	.thanks:hover .foot-star {
 		transform: scale(1.3) rotate(24deg);
 	}
 
@@ -1281,19 +1477,32 @@
 		}
 	}
 
-	@media (max-width: 899px) {
+	@media (max-width: 959px) {
 		.page {
 			display: block;
+			padding: 0 0 40px;
 		}
-		.hero {
+		.hero-bg {
 			position: relative;
-			height: clamp(220px, 34svh, 360px);
-			min-height: 0;
+			top: auto;
+			bottom: auto;
+			width: 100%;
+			height: clamp(230px, 36svh, 360px);
+		}
+		.shell {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 24px;
+			max-width: 660px;
+			padding: 20px 20px 0;
 		}
 		main {
 			justify-content: flex-start;
-			padding-top: 24px;
-			padding-bottom: 40px;
+			gap: 28px;
+			padding-block: 0;
+		}
+		.webring {
+			justify-content: flex-start;
+			transform-origin: left center;
 		}
 	}
 
@@ -1315,7 +1524,9 @@
 		.links a :global(svg),
 		.icon,
 		.friends a,
-		.set img {
+		.mine img,
+		.set img,
+		.webring {
 			transition: none;
 		}
 		.sticker {

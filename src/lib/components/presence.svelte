@@ -8,6 +8,7 @@
 	import { HERO_OVERLAY, type HeroOverlay } from '$lib/warp';
 	import { getLanyard } from '$lib/stores/lanyard.svelte';
 	import { formatDuration, getPlayback, statusLabels } from '$lib/presence';
+	import { sharedRim } from '$lib/shared-rim';
 	import ActivityArtwork from './activity-artwork.svelte';
 	import SwapText from './swap-text.svelte';
 
@@ -94,7 +95,7 @@
 				for (let x = 0; x < width; x++) {
 					const g = Math.max(0, 1 - Math.hypot((x / width) * 1.15, ny));
 					glowArr[row + x] = g;
-					baseArr[row + x] = g * g * 0.75;
+					baseArr[row + x] = g * g * 0.72;
 				}
 			}
 			ditherGlow = glowArr;
@@ -665,6 +666,7 @@
 		class="presence"
 		class:entered
 		class:is-avatar={!activity}
+		class:has-playback={Boolean(playback)}
 		href={activity?.href ?? undefined}
 		target={activity?.href ? '_blank' : undefined}
 		rel={activity?.href ? 'noopener noreferrer' : undefined}
@@ -674,60 +676,68 @@
 		role={activity?.href ? undefined : 'status'}
 		style:--presence-accent={`rgb(${presence.color.r} ${presence.color.g} ${presence.color.b})`}
 	>
-		<canvas bind:this={ditherCanvas} class="dither" aria-hidden="true"></canvas>
-		<span class="screen">
-			<span class="cover">
-				<span bind:this={artworkEl} class="artwork">
-					<ActivityArtwork
-						image={activity ? activity.image : presence.avatar}
-						music={activity?.music ?? false}
-					/>
-				</span>
-				<span class="status-dot" data-status={presence.status}></span>
-			</span>
-
-			<span class="copy">
-				<span class="title" title={title}><SwapText class="clip" text={title} /></span>
-				{#if subtitle}
-					<span class="subtitle" title={subtitle}><SwapText class="clip" text={subtitle} /></span>
-				{/if}
-			</span>
-
-			{#if playback && activity}
-				<span
-					class="meter"
-					role="progressbar"
-					aria-label="Track progress"
-					aria-valuemin={0}
-					aria-valuemax={Math.floor(playback.duration / 1000)}
-					aria-valuenow={Math.floor(playback.elapsed / 1000)}
-					aria-valuetext={`${formatDuration(playback.elapsed)} of ${formatDuration(playback.duration)}`}
-				>
-					<span class="cap"></span>
-					<span class="ticks" bind:this={ticks}>
-						<canvas bind:this={ticksCanvas} class="ticks-canvas" aria-hidden="true"></canvas>
+		<span class="card-rim" use:sharedRim>
+			<span class="card">
+				<canvas bind:this={ditherCanvas} class="dither" aria-hidden="true"></canvas>
+				<span class="screen">
+					<span class="cover">
+						<span class="cover-rim" use:sharedRim>
+							<span bind:this={artworkEl} class="artwork">
+								<ActivityArtwork
+									image={activity ? activity.image : presence.avatar}
+									music={activity?.music ?? false}
+								/>
+							</span>
+						</span>
+						<span class="status-dot" data-status={presence.status}></span>
 					</span>
-					<span class="cap"></span>
-				</span>
-			{/if}
-		</span>
 
-		<span class="caption" aria-hidden="true">
-			<span class="service">{activity?.service ?? 'discord'}</span>
-			{#if playback || showStatus || activity?.href}
-				<span class="caption-meta">
-					{#if playback}
-						<span class="time"
-							>{formatDuration(playback.elapsed)}<i>/</i>{formatDuration(playback.duration)}</span
+					<span class="copy">
+						<span class="title" title={title}><SwapText class="clip" text={title} /></span>
+						{#if subtitle}
+							<span class="subtitle" title={subtitle}><SwapText class="clip" text={subtitle} /></span>
+						{/if}
+					</span>
+
+					{#if playback && activity}
+						<span
+							class="meter"
+							role="progressbar"
+							aria-label="Track progress"
+							aria-valuemin={0}
+							aria-valuemax={Math.floor(playback.duration / 1000)}
+							aria-valuenow={Math.floor(playback.elapsed / 1000)}
+							aria-valuetext={`${formatDuration(playback.elapsed)} of ${formatDuration(playback.duration)}`}
 						>
-					{:else if showStatus}
-						{statusLabel}
+							<span class="cap"></span>
+							<span class="ticks" bind:this={ticks}>
+								<canvas bind:this={ticksCanvas} class="ticks-canvas" aria-hidden="true"></canvas>
+							</span>
+							<span class="cap"></span>
+						</span>
 					{/if}
-					{#if activity?.href}<HugeiconsIcon icon={ArrowUpRight01Icon} size={13} strokeWidth={2} />{/if}
 				</span>
-			{/if}
+
+				<span class="caption" aria-hidden="true">
+					<span class="service">{activity?.service ?? 'discord'}</span>
+					{#if playback || showStatus || activity?.href}
+						<span class="caption-meta">
+							{#if playback}
+								<span class="time"
+									>{formatDuration(playback.elapsed)}<i>/</i>{formatDuration(playback.duration)}</span
+								>
+							{:else if showStatus}
+								{statusLabel}
+							{/if}
+							{#if activity?.href}<HugeiconsIcon icon={ArrowUpRight01Icon} size={13} strokeWidth={2.2} />{/if}
+						</span>
+					{:else}
+						<span class="caption-dot" data-status={presence.status}></span>
+					{/if}
+				</span>
+				<canvas bind:this={glimmCanvas} class="glimm-canvas" aria-hidden="true"></canvas>
+			</span>
 		</span>
-		<canvas bind:this={glimmCanvas} class="glimm-canvas" aria-hidden="true"></canvas>
 		{@render star('sticker')}
 	</svelte:element>
 {/if}
@@ -739,11 +749,31 @@
 		color: #f5f5f7;
 		text-decoration: none;
 		isolation: isolate;
-		border-radius: 12px;
-		background: #0b0b10;
-		box-shadow:
-			inset 0 0 0 1px rgb(242 238 234 / 0.08),
-			0 12px 32px rgb(0 0 0 / 0.45);
+	}
+	.presence::before {
+		content: '';
+		position: absolute;
+		inset: 6px 4px 4px;
+		z-index: -1;
+		border-radius: 6px;
+		box-shadow: 0 14px 28px rgb(0 0 0 / 0.55);
+	}
+	.card-rim {
+		display: block;
+		padding: 2px;
+		clip-path: var(--pixel-dock-top);
+		background-image: var(--dock-rim-light);
+		background-size: var(--dock-w, 100%) var(--dock-h, 100%);
+		background-position: var(--dock-ox, 0px) var(--dock-oy, 0px);
+		background-repeat: no-repeat;
+	}
+	.card {
+		position: relative;
+		isolation: isolate;
+		overflow: hidden;
+		display: block;
+		clip-path: var(--pixel-dock-top);
+		background: #09090e;
 	}
 	.dither {
 		position: absolute;
@@ -751,8 +781,7 @@
 		z-index: -1;
 		width: 100%;
 		height: 100%;
-		border-radius: inherit;
-		opacity: 0.34;
+		opacity: 0.36;
 		image-rendering: pixelated;
 		pointer-events: none;
 	}
@@ -762,16 +791,19 @@
 		z-index: 2;
 		width: 100%;
 		height: 100%;
-		border-radius: inherit;
 		image-rendering: pixelated;
 		pointer-events: none;
 	}
 	.screen {
+		position: relative;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
-		gap: 10px 14px;
-		padding: 14px 14px 4px;
+		gap: 10px 12px;
+		padding: 12px 14px 6px;
+	}
+	.has-playback .screen {
+		padding: 12px 14px 4px;
 	}
 
 	.presence:not(.entered) .cover,
@@ -806,41 +838,78 @@
 		position: relative;
 		flex: none;
 	}
+	.cover-rim {
+		position: relative;
+		isolation: isolate;
+		display: block;
+		padding: 2px;
+		clip-path: var(--pixel-4);
+		background-image: var(--dock-rim-light);
+		background-size: var(--dock-w, 100%) var(--dock-h, 100%);
+		background-position: var(--dock-ox, 0px) var(--dock-oy, 0px);
+		background-repeat: no-repeat;
+	}
+	.cover-rim::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		pointer-events: none;
+		background: linear-gradient(rgb(8 8 14 / 0.14), rgb(8 8 14 / 0.28));
+	}
+	.is-avatar .cover-rim {
+		padding: 0;
+		clip-path: none;
+		background: transparent;
+	}
+	.is-avatar .cover-rim::before {
+		display: none;
+	}
 	.artwork {
+		position: relative;
+		z-index: 1;
 		display: grid;
-		width: 56px;
-		height: 56px;
+		width: 48px;
+		height: 48px;
 		overflow: hidden;
-		border-radius: 4px;
-		background: rgb(255 255 255 / 0.06);
+		clip-path: var(--pixel-2);
+		background: #0d0d14;
 		color: rgb(245 245 247 / 0.6);
-		transition: border-radius 300ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
 	.is-avatar .artwork {
+		width: 44px;
+		height: 44px;
+		clip-path: none;
 		border-radius: 50%;
 	}
 	.status-dot {
 		position: absolute;
-		right: -4px;
-		bottom: -4px;
-		width: 18px;
-		height: 18px;
-		border: 4px solid #0d0d12;
-		border-radius: 50%;
+		right: -2px;
+		bottom: -2px;
+		width: 12px;
+		height: 12px;
+		border: 2px solid #09090e;
 		background: #92949b;
 		transition: background-color 250ms ease;
 	}
 	.is-avatar .status-dot {
 		right: -1px;
 		bottom: -1px;
+		width: 14px;
+		height: 14px;
+		border: 3px solid #09090e;
+		border-radius: 50%;
 	}
-	.status-dot[data-status='online'] {
+	.status-dot[data-status='online'],
+	.caption-dot[data-status='online'] {
 		background: #55c58a;
 	}
-	.status-dot[data-status='idle'] {
+	.status-dot[data-status='idle'],
+	.caption-dot[data-status='idle'] {
 		background: #e9b85c;
 	}
-	.status-dot[data-status='dnd'] {
+	.status-dot[data-status='dnd'],
+	.caption-dot[data-status='dnd'] {
 		background: #f07178;
 	}
 
@@ -853,15 +922,15 @@
 	.title {
 		display: flex;
 		min-width: 0;
-		font-size: 18px;
+		font-size: 15.5px;
 		font-weight: 600;
-		letter-spacing: -0.02em;
+		letter-spacing: -0.015em;
 		line-height: 1.25;
 	}
 	.subtitle {
 		display: flex;
 		min-width: 0;
-		font-size: 13px;
+		font-size: 12.5px;
 		color: rgb(245 245 247 / 0.62);
 	}
 	.copy :global(.clip) {
@@ -905,16 +974,22 @@
 		justify-content: space-between;
 		gap: 8px;
 		align-items: center;
-		padding: 4px 14px 12px;
+		padding: 6px 14px 9px;
 		font-size: 12px;
 		font-weight: 600;
 		line-height: 1.2;
-		color: rgb(245 245 247 / 0.5);
+		color: rgb(242 238 234 / 0.64);
 	}
 	.caption-meta {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
+		gap: 5px;
+		color: rgb(242 238 234 / 0.72);
+	}
+	.caption-dot {
+		width: 6px;
+		height: 6px;
+		background: #92949b;
 	}
 	.service {
 		overflow: hidden;
@@ -924,7 +999,7 @@
 	}
 	.time {
 		font-family: 'Doto Variable', monospace;
-		font-size: 14px;
+		font-size: 13.5px;
 		font-weight: 800;
 		letter-spacing: 0.04em;
 		color: #f2eeea;
@@ -950,7 +1025,14 @@
 			transparent 68%
 		);
 		border-radius: 50%;
-		transition: fill 400ms ease;
+		transition:
+			fill 400ms ease,
+			transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+	@media (hover: hover) and (pointer: fine) {
+		a.presence:hover :global(.sticker) {
+			transform: scale(1.16) rotate(14deg);
+		}
 	}
 
 	a.presence:focus-visible {
@@ -966,8 +1048,10 @@
 		.status-dot::after {
 			animation: none;
 		}
+		.card-rim,
+		.cover-rim,
 		.status-dot,
-		.artwork {
+		.presence :global(.sticker) {
 			transition: none;
 		}
 	}

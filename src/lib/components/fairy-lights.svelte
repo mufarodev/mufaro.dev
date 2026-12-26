@@ -39,9 +39,12 @@
 	});
 
 	const view = $derived.by(() => {
-		if (options.drop !== undefined || anchorTop === undefined || !frame)
-			return frameStyles(frame, options);
-		const drop = Math.max(measureLights(frame.width, options).drop, anchorTop);
+		if (!frame) return frameStyles(frame, options);
+		const targetDrop = options.drop ?? measureLights(frame.width, options).drop;
+		const drop =
+			anchorTop !== undefined
+				? Math.max(24, Math.min(targetDrop, anchorTop - 32))
+				: targetDrop;
 		return frameStyles(frame, { ...options, drop });
 	});
 	const css = (o: object) =>
