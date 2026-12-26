@@ -7,6 +7,14 @@ export const statusLabels = {
 	offline: 'Offline'
 };
 
+const activityLabels: Record<number, string> = {
+	0: 'Playing',
+	1: 'Streaming',
+	2: 'Listening',
+	3: 'Watching',
+	5: 'Competing'
+};
+
 export function activityImage(image?: string, applicationId?: string): string | null {
 	if (!image) return null;
 	if (image.startsWith('https://')) return image;
@@ -52,14 +60,16 @@ export function getActivity(data: LanyardPresenceData | null) {
 		data.activities.find((activity) => activity.type === 2) ??
 		data.activities.find((activity) => activity.type !== 4);
 	if (!activity) return null;
+	const isMusic = activity.type === 2;
+	const title = isMusic ? activity.details || activity.name : activity.name;
+	const sameAsTitle = activity.name.trim().toLowerCase() === title.trim().toLowerCase();
 	return {
-		music: activity.type === 2,
-		service: activity.name,
-		title: activity.type === 2 ? activity.details || activity.name : activity.name,
-		subtitle:
-			activity.type === 2
-				? activity.state || ''
-				: [activity.details, activity.state].filter(Boolean).join(' · '),
+		music: isMusic,
+		service: sameAsTitle ? (activityLabels[activity.type] ?? 'Discord') : activity.name,
+		title,
+		subtitle: isMusic
+			? activity.state || ''
+			: [activity.details, activity.state].filter(Boolean).join(' · '),
 		image: activityImage(activity.assets?.large_image, activity.application_id),
 		timestamps: activity.timestamps,
 		applicationId: activity.application_id ?? null,

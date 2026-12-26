@@ -41,6 +41,10 @@
 	let playback = $derived(activity?.music ? getPlayback(activity.timestamps, presence.now) : null);
 	let title = $derived(activity?.title ?? presence.label);
 	let subtitle = $derived(activity ? activity.subtitle : moods[presence.status]);
+	let statusLabel = $derived(statusLabels[presence.status].toLowerCase());
+	let showStatus = $derived(
+		Boolean(activity) && !playback && statusLabel !== title.trim().toLowerCase()
+	);
 	let song = $derived(activity ? (activity.href ?? `${activity.title}:${activity.subtitle}`) : '');
 	let track = $derived(
 		activity?.music ? (activity.href ?? `${activity.title}:${activity.subtitle}`) : ''
@@ -710,16 +714,18 @@
 
 		<span class="caption" aria-hidden="true">
 			<span class="service">{activity?.service ?? 'discord'}</span>
-			<span class="caption-meta">
-				{#if playback}
-					<span class="time"
-						>{formatDuration(playback.elapsed)}<i>/</i>{formatDuration(playback.duration)}</span
-					>
-				{:else}
-					{statusLabels[presence.status].toLowerCase()}
-				{/if}
-				{#if activity?.href}<HugeiconsIcon icon={ArrowUpRight01Icon} size={13} strokeWidth={2} />{/if}
-			</span>
+			{#if playback || showStatus || activity?.href}
+				<span class="caption-meta">
+					{#if playback}
+						<span class="time"
+							>{formatDuration(playback.elapsed)}<i>/</i>{formatDuration(playback.duration)}</span
+						>
+					{:else if showStatus}
+						{statusLabel}
+					{/if}
+					{#if activity?.href}<HugeiconsIcon icon={ArrowUpRight01Icon} size={13} strokeWidth={2} />{/if}
+				</span>
+			{/if}
 		</span>
 		<canvas bind:this={glimmCanvas} class="glimm-canvas" aria-hidden="true"></canvas>
 		{@render star('sticker')}

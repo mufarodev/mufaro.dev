@@ -33,6 +33,15 @@ const data = {
 };
 
 assert.equal(getActivity(data)?.title, 'Track', 'Listening wins regardless of activity order');
+assert.equal(getActivity(data)?.service, 'Music', 'Listening keeps distinct service name');
+assert.equal(
+	getActivity({
+		...data,
+		activities: [{ id: 'music', name: 'Apple Music', type: 2, created_at: 0 }]
+	})?.service,
+	'Listening',
+	'Listening falls back to activity label when title matches service name'
+);
 assert.equal(
 	getActivity({ ...data, activities: [data.activities[2]] }),
 	null,
@@ -45,6 +54,11 @@ assert.equal(
 );
 assert.equal(getActivity(null), null);
 assert.equal(getActivity({ ...data, activities: [data.activities[0]] })?.music, false);
+assert.equal(
+	getActivity({ ...data, activities: [data.activities[0]] })?.service,
+	'Playing',
+	'Non-music activity uses activity verb instead of repeating its name'
+);
 assert.equal(
 	getActivity({
 		...data,
