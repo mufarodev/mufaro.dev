@@ -14,7 +14,6 @@
 	} from '@hugeicons/core-free-icons';
 	import HeroArtwork from '$lib/components/hero-artwork.svelte';
 	import PixelStars from '$lib/components/pixel-stars.svelte';
-	import Fireworks from '$lib/components/fireworks.svelte';
 	import Reel from '$lib/components/reel.svelte';
 	import WeatherIcon from '$lib/components/weather-icon.svelte';
 	import { getWeather } from '$lib/weather';
@@ -381,7 +380,6 @@
 	style:--pink={theme.sticker}
 >
 	<PixelStars />
-	<Fireworks />
 	<div class="hero-bg" aria-hidden="true">
 		<HeroArtwork />
 	</div>
